@@ -1,10 +1,4 @@
-import { Schema, model, Document } from 'mongoose';
-
-interface ItineraryDay {
-  day: number;
-  title: string;
-  description: string;
-}
+import { Schema, model, Document, Types } from 'mongoose';
 
 export interface ICircuit extends Document {
   title: string;
@@ -12,9 +6,7 @@ export interface ICircuit extends Document {
   description: string;
   location: string;
   duration: string;
-  price: number;
-  currency: string;
-  itinerary: ItineraryDay[];
+  coverImage?: Types.ObjectId | null;
   isPublished: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -26,13 +18,7 @@ const CircuitSchema = new Schema<ICircuit>({
   description: { type: String, required: true },
   location: { type: String, required: true, trim: true },
   duration: { type: String, required: true },
-  price: { type: Number, required: true, min: 0 },
-  currency: { type: String, default: 'USD' },
-  itinerary: [{
-    day: { type: Number, required: true },
-    title: { type: String, required: true },
-    description: { type: String, required: true }
-  }],
+  coverImage: { type: Schema.Types.ObjectId, ref: 'Media', default: null },
   isPublished: { type: Boolean, default: false }
 }, { timestamps: true });
 

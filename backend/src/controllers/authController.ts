@@ -33,9 +33,19 @@ export const adminLogin = async (req: Request, res: Response) => {
       { expiresIn: '1d' }
     );
 
+    const isProduction = process.env.NODE_ENV === 'production';
+
+    res.cookie('admin_token', token, {
+      httpOnly: true, // Prevents JavaScript access on the frontend (XSS protection)
+      sameSite: isProduction ? 'none' : 'lax', // 'none' needed if frontend & backend are on different domains in prod
+      secure: isProduction, // Required when sameSite is 'none' or over HTTPS
+      maxAge: 24 * 60 * 60 * 1000, // 1 day in milliseconds
+      path: '/',
+    });
+
     return res.status(200).json({
       message: 'Login successful',
-      token
+      token,
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
@@ -79,4 +89,8 @@ export const changePassword = async (req: Request, res: Response) => {
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
+};
+
+export const getMe = (req: Request, res: Response) => {
+  return res.status(200).json({ admin: req.admin });
 };

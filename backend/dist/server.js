@@ -6,7 +6,27 @@ Object.defineProperty(exports, "__esModule", { value: true });
 require("dotenv/config");
 const express_1 = __importDefault(require("express"));
 const db_js_1 = require("./config/db.js");
+const authRoutes_js_1 = __importDefault(require("./routes/authRoutes.js"));
+const circuitRoutes_js_1 = __importDefault(require("./routes/circuitRoutes.js"));
+const mediaRoutes_js_1 = __importDefault(require("./routes/mediaRoutes.js"));
+const reviewRoutes_js_1 = __importDefault(require("./routes/reviewRoutes.js"));
+const inquiryRoutes_js_1 = __importDefault(require("./routes/inquiryRoutes.js"));
+const siteSettingRoutes_js_1 = __importDefault(require("./routes/siteSettingRoutes.js"));
+const cors_1 = __importDefault(require("cors"));
+const cookie_parser_1 = __importDefault(require("cookie-parser"));
 const app = (0, express_1.default)();
+app.use(express_1.default.json());
+app.use((0, cookie_parser_1.default)());
+app.use((0, cors_1.default)({
+    origin: "http://localhost:5173",
+    credentials: true
+}));
+app.use('/api/auth', authRoutes_js_1.default);
+app.use('/api/circuits', circuitRoutes_js_1.default);
+app.use("/api/medias", mediaRoutes_js_1.default);
+app.use("/api/reviews", reviewRoutes_js_1.default);
+app.use("/api/inquiries", inquiryRoutes_js_1.default);
+app.use('/api/settings', siteSettingRoutes_js_1.default);
 const port = process.env.PORT;
 app.get("/", (req, res) => {
     return res.status(200).json({ message: "Welcome to Tour Guide API" });

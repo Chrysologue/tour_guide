@@ -1,24 +1,32 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 
+// Reads the JWT from the "admin_token" cookie set at login.
+// Falls back to an "Authorization: Bearer <token>" header (useful for tools like Postman).
+function getToken(req: Request): string | null {
+  const cookieToken = req.cookies?.admin_token;
+  if (typeof cookieToken === 'string' && cookieToken) {
+    return cookieToken;
+  }
+
+  const authHeader = req.headers.authorization;
+  if (authHeader?.startsWith('Bearer ')) {
+    return authHeader.split(' ')[1] || null;
+  }
+
+  return null;
+}
+
 export const verifyAdmin = (
   req: Request,
   res: Response,
   next: NextFunction
 ) => {
-  const authHeader = req.headers.authorization;
-
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({
-      error: 'Access denied. No token provided.'
-    });
-  }
-
-  const token = authHeader.split(' ')[1];
+  const token = getToken(req);
 
   if (!token) {
     return res.status(401).json({
-      error: 'Invalid or expired token'
+      error: 'Access denied. No token provided.'
     });
   }
 
