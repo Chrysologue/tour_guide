@@ -7,6 +7,7 @@ import mediaRoutes from './routes/mediaRoutes.js'
 import reviewRoutes from './routes/reviewRoutes.js'
 import inquiryRoutes from './routes/inquiryRoutes.js'
 import siteSettingRoutes from './routes/siteSettingRoutes.js'
+import albumRoutes from './routes/albumRoutes.js'
 import { Request, Response, NextFunction } from 'express'
 import cors from "cors";
 import cookieParser from 'cookie-parser';
@@ -24,6 +25,7 @@ app.use("/api/medias", mediaRoutes)
 app.use("/api/reviews", reviewRoutes)
 app.use("/api/inquiries", inquiryRoutes)
 app.use('/api/settings', siteSettingRoutes);
+app.use("/api/albums", albumRoutes)
 const port = process.env.PORT
 
 app.get("/", (req: Request, res: Response) => {

@@ -3,6 +3,7 @@ import { isValidObjectId } from 'mongoose';
 import type { UploadApiResponse } from 'cloudinary';
 import { Media } from '../models/Media.js';
 import { Circuit } from '../models/Circuit.js';
+import { Album } from '../models/Album.js';
 import cloudinary from '../config/cloudinary.js';
 
 const CATEGORIES = ['hero', 'gallery', 'circuit'];
@@ -21,16 +22,22 @@ function uploadToCloudinary(
   });
 }
 
+// Returns true when the value is a valid id of an existing album
+async function albumExists(value: unknown): Promise<boolean> {
+  if (typeof value !== 'string' || !value || !isValidObjectId(value)) return false;
+  return (await Album.exists({ _id: value })) !== null;
+}
+
 // --- PUBLIC CONTROLLERS ---
 
-// Get all media (optionally filter by category or circuitId)
+// Get all media (optionally filter by category, circuitId or albumId)
 export const getPublicMedia = async (req: Request, res: Response) => {
   try {
-    const { category, circuitId, album } = req.query;
+    const { category, circuitId, albumId } = req.query;
     const filter: any = {};
 
     // Only accept plain strings from the query string. Objects such as
-    // ?album[$ne]= would otherwise be passed to MongoDB as operators (NoSQL injection).
+    // ?albumId[$ne]= would otherwise be passed to MongoDB as operators (NoSQL injection).
     if (typeof category === 'string' && category) {
       if (!CATEGORIES.includes(category)) {
         return res.status(400).json({ error: `category must be one of: ${CATEGORIES.join(', ')}` });
@@ -43,42 +50,15 @@ export const getPublicMedia = async (req: Request, res: Response) => {
       }
       filter.circuitId = circuitId;
     }
-    if (typeof album === 'string' && album) filter.album = album;
+    if (typeof albumId === 'string' && albumId) {
+      if (!isValidObjectId(albumId)) {
+        return res.status(400).json({ error: 'Invalid albumId' });
+      }
+      filter.albumId = albumId;
+    }
 
     const mediaItems = await Media.find(filter).sort({ sortOrder: 1, createdAt: -1 });
     return res.status(200).json(mediaItems);
-  } catch (err: any) {
-    return res.status(500).json({ error: err.message });
-  }
-};
-
-// List gallery albums with their photo count and a cover (first photo by display order).
-// Response: [{ name, count, coverUrl, coverType }]
-export const getAlbums = async (_req: Request, res: Response) => {
-  try {
-    const groups = await Media.aggregate([
-      { $match: { category: 'gallery', album: { $ne: '' } } },
-      { $sort: { sortOrder: 1, createdAt: -1 } },
-      {
-        $group: {
-          _id: '$album',
-          count: { $sum: 1 },
-          coverUrl: { $first: '$url' },
-          coverType: { $first: '$type' },
-        },
-      },
-    ]);
-
-    const albums = groups
-      .map((g) => ({
-        name: g._id as string,
-        count: g.count as number,
-        coverUrl: g.coverUrl as string,
-        coverType: g.coverType as 'image' | 'video',
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-
-    return res.status(200).json(albums);
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }
@@ -88,12 +68,13 @@ export const getAlbums = async (_req: Request, res: Response) => {
 
 // Upload a file to Cloudinary, then save the Media record.
 // Request: multipart/form-data with
-//   file (required), category (required), altText (the title), sortOrder, circuitId
+//   file (required), category (required), altText, sortOrder, circuitId,
+//   albumId (required when category is "gallery")
 export const createMedia = async (req: Request, res: Response) => {
   let uploaded: UploadApiResponse | null = null;
 
   try {
-    const { circuitId, category, altText, sortOrder, album } = req.body;
+    const { circuitId, category, altText, sortOrder, albumId } = req.body;
     const file = req.file;
 
     if (!file) {
@@ -101,6 +82,11 @@ export const createMedia = async (req: Request, res: Response) => {
     }
     if (!category || !CATEGORIES.includes(category)) {
       return res.status(400).json({ error: `category must be one of: ${CATEGORIES.join(', ')}` });
+    }
+
+    // Gallery photos must belong to an existing album. Checked before uploading anything.
+    if (category === 'gallery' && !(await albumExists(albumId))) {
+      return res.status(400).json({ error: 'Choisissez un album existant pour une photo de la galerie.' });
     }
 
     const type: 'image' | 'video' = file.mimetype.startsWith('video/') ? 'video' : 'image';
@@ -114,12 +100,12 @@ export const createMedia = async (req: Request, res: Response) => {
     // 2. Save the record in MongoDB
     const savedMedia = await new Media({
       circuitId: circuitId || null,
+      albumId: category === 'gallery' ? albumId : null,
       type,
       category,
       url: uploaded.secure_url,
       publicId: uploaded.public_id,
       altText: altText || '',
-      album: category === 'gallery' ? String(album ?? '').trim() : '',
       sortOrder: Number(sortOrder) || 0,
     }).save();
 
@@ -135,25 +121,50 @@ export const createMedia = async (req: Request, res: Response) => {
   }
 };
 
-// Edit a media record's title (altText), sort order or category (the file itself is not replaced)
+// Edit a media record's title (altText), sort order, category or album (the file itself is not replaced)
 export const updateMedia = async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id);
-    const { altText, sortOrder, category, album } = req.body;
-    const updates: any = {};
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ error: 'Invalid id' });
+    }
 
-    if (altText !== undefined) updates.altText = altText;
+    const { altText, sortOrder, category, albumId } = req.body;
+
+    const existing = await Media.findById(id);
+    if (!existing) return res.status(404).json({ error: 'Media not found' });
+
+    const updates: any = {};
+    if (altText !== undefined) updates.altText = String(altText);
     if (sortOrder !== undefined) updates.sortOrder = Number(sortOrder) || 0;
+
+    let nextCategory: string = existing.category;
     if (category !== undefined) {
       if (!CATEGORIES.includes(category)) {
         return res.status(400).json({ error: `category must be one of: ${CATEGORIES.join(', ')}` });
       }
+      nextCategory = category;
       updates.category = category;
     }
 
-    // Albums only apply to gallery items
-    if (album !== undefined) updates.album = String(album).trim();
-    if (category !== undefined && category !== 'gallery') updates.album = '';
+    // A circuit's cover image can't be moved to another category
+    if (existing.category === 'circuit' && nextCategory !== 'circuit') {
+      if (await Circuit.exists({ coverImage: id })) {
+        return res.status(409).json({ error: "Cette image est utilisée comme couverture d'un circuit." });
+      }
+    }
+
+    // Albums only apply to gallery photos, and a gallery photo always needs one
+    if (nextCategory === 'gallery') {
+      const nextAlbumId =
+        albumId !== undefined ? albumId : existing.albumId ? String(existing.albumId) : '';
+      if (!(await albumExists(nextAlbumId))) {
+        return res.status(400).json({ error: 'Choisissez un album existant pour une photo de la galerie.' });
+      }
+      updates.albumId = nextAlbumId;
+    } else {
+      updates.albumId = null;
+    }
 
     const media = await Media.findByIdAndUpdate(id, updates, { new: true });
     if (!media) return res.status(404).json({ error: 'Media not found' });
@@ -168,6 +179,10 @@ export const updateMedia = async (req: Request, res: Response) => {
 export const deleteMedia = async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id);
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ error: 'Invalid id' });
+    }
+
     const mediaItem = await Media.findById(id);
 
     if (!mediaItem) {
@@ -199,76 +214,6 @@ export const deleteMedia = async (req: Request, res: Response) => {
 
     return res.status(200).json({
       message: usedBy.length > 0 ? 'Media and linked circuit deleted successfully' : 'Media deleted successfully',
-    });
-  } catch (err: any) {
-    return res.status(500).json({ error: err.message });
-  }
-};
-
-// Delete a whole gallery album: every photo in it is removed from Cloudinary and from the database.
-// Admin only. The body must repeat the album name ({ confirmName }) as a server-side confirmation.
-export const deleteAlbum = async (req: Request, res: Response) => {
-  try {
-    const name = String(req.params.name ?? '').trim();
-    const confirmName = String(req.body?.confirmName ?? '').trim();
-
-    if (!name) {
-      return res.status(400).json({ error: "Nom d'album manquant." });
-    }
-    if (confirmName !== name) {
-      return res.status(400).json({ error: "Le nom de confirmation ne correspond pas à l'album." });
-    }
-
-    // Exact match on a plain string, and only gallery items can be deleted this way
-    const photos = await Media.find({ category: 'gallery', album: name });
-    if (photos.length === 0) {
-      return res.status(404).json({ error: 'Album introuvable.' });
-    }
-
-    const deletedIds: any[] = [];
-    let failed = 0;
-    const BATCH_SIZE = 5; // limit parallel Cloudinary calls
-
-    for (let i = 0; i < photos.length; i += BATCH_SIZE) {
-      const batch = photos.slice(i, i + BATCH_SIZE);
-
-      const results = await Promise.allSettled(
-        batch.map((photo) =>
-          cloudinary.uploader.destroy(photo.publicId, {
-            resource_type: photo.type,
-            invalidate: true,
-          })
-        )
-      );
-
-      results.forEach((result, index) => {
-        const photo = batch[index]!;
-        // 'ok' = deleted, 'not found' = already gone from Cloudinary: both are safe to remove from the database
-        if (
-          result.status === 'fulfilled' &&
-          (result.value.result === 'ok' || result.value.result === 'not found')
-        ) {
-          deletedIds.push(photo._id);
-        } else {
-          failed += 1;
-        }
-      });
-    }
-
-    // Only remove records whose file is really gone, so nothing is left orphaned in Cloudinary
-    if (deletedIds.length > 0) {
-      await Media.deleteMany({ _id: { $in: deletedIds }, category: 'gallery' });
-    }
-
-    if (failed > 0) {
-      return res.status(502).json({
-        error: `${deletedIds.length} photo(s) supprimée(s), mais ${failed} n'ont pas pu être supprimées de Cloudinary. L'album existe encore : réessayez.`,
-      });
-    }
-
-    return res.status(200).json({
-      message: 'Album deleted successfully',
-      deleted: deletedIds.length,
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });

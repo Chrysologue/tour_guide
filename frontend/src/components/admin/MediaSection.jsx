@@ -1,10 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../../api/client';
+import AlbumsPanel from './AlbumsPanel';
+import {
+  Field,
+  Modal,
+  MediaThumb,
+  PlusIcon,
+  EditIcon,
+  TrashIcon,
+  UploadIcon,
+  PlayIcon,
+  INPUT_CLASS,
+} from './AdminUi';
 
 /* ---------- Constants ---------- */
-// Must match app.use('/api/medias', mediaRoutes) in the backend
+// Must match the app.use(...) paths in the backend
 const MEDIA_ENDPOINT = '/medias';
-const NEW_ALBUM = '__new__'; // value of the "Nouvel album…" option in the album select
+const ALBUM_ENDPOINT = '/albums';
 
 const FILTERS = [
   { id: 'all', label: 'Tous' },
@@ -21,125 +33,14 @@ const CATEGORY_STYLE = {
   hero: 'bg-amber-50 text-amber-700 ring-amber-200',
 };
 
-/* ---------- Small UI pieces ---------- */
-function Icon({ children, className = 'h-5 w-5' }) {
-  return (
-    <svg viewBox="0 0 24 24" className={`${className} shrink-0`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {children}
-    </svg>
-  );
-}
-
-const PlusIcon = () => (
-  <Icon>
-    <path d="M12 5v14M5 12h14" />
-  </Icon>
-);
-const EditIcon = () => (
-  <Icon className="h-4 w-4">
-    <path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17v3z" />
-    <path d="m14 7 3 3" />
-  </Icon>
-);
-const TrashIcon = () => (
-  <Icon className="h-4 w-4">
-    <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
-  </Icon>
-);
-const UploadIcon = () => (
-  <Icon className="h-8 w-8">
-    <path d="M12 16V4M7 9l5-5 5 5" />
-    <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
-  </Icon>
-);
-const PlayIcon = () => (
-  <Icon className="h-4 w-4">
-    <path d="M8 5v14l11-7L8 5z" />
-  </Icon>
-);
-
-const inputClass =
-  'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30';
-
-function Field({ label, hint, children }) {
-  return (
-    <label className="block space-y-1.5">
-      <span className="text-sm font-medium text-slate-700">{label}</span>
-      {children}
-      {hint && <span className="block text-xs text-slate-500">{hint}</span>}
-    </label>
-  );
-}
-
-function Modal({ title, onClose, busy = false, children }) {
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && !busy && onClose();
-    document.addEventListener('keydown', onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = previous;
-    };
-  }, [onClose, busy]);
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
-      <div
-        className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm"
-        onClick={() => !busy && onClose()}
-        aria-hidden="true"
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="relative max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl sm:p-6"
-      >
-        <h2 className="mb-4 text-lg font-bold text-slate-900">{title}</h2>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function MediaThumb({ media, className = '' }) {
-  if (media.type === 'video') {
-    return (
-      <video
-        src={media.url}
-        muted
-        playsInline
-        preload="metadata"
-        className={`bg-slate-900 object-cover ${className}`}
-      />
-    );
-  }
-  return (
-    <img
-      src={media.url}
-      alt={media.altText || 'Média'}
-      loading="lazy"
-      className={`bg-slate-100 object-cover ${className}`}
-    />
-  );
-}
-
-/* ---------- Create / Edit form ---------- */
-function MediaFormModal({ mode, media, albums = [], onClose, onSaved }) {
+/* ---------- Create / Edit photo form ---------- */
+function MediaFormModal({ mode, media, albums, onClose, onSaved }) {
   const isEdit = mode === 'edit';
   const [file, setFile] = useState(null);
   const [category, setCategory] = useState(media?.category ?? 'circuit');
   const [altText, setAltText] = useState(media?.altText ?? '');
   const [sortOrder, setSortOrder] = useState(String(media?.sortOrder ?? 0));
-  const [albumChoice, setAlbumChoice] = useState(media?.album ?? ''); // '' | existing name | NEW_ALBUM
-  const [newAlbum, setNewAlbum] = useState('');
-
-  const albumValue =
-    category === 'gallery'
-      ? (albumChoice === NEW_ALBUM ? newAlbum.trim() : albumChoice)
-      : '';
+  const [albumId, setAlbumId] = useState(media?.albumId ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -151,6 +52,8 @@ function MediaFormModal({ mode, media, albums = [], onClose, onSaved }) {
   }, [preview]);
 
   const isVideoPreview = file?.type?.startsWith('video/');
+  const needsAlbum = category === 'gallery';
+  const noAlbumYet = needsAlbum && albums.length === 0;
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -164,11 +67,12 @@ function MediaFormModal({ mode, media, albums = [], onClose, onSaved }) {
       setError('Le titre est obligatoire pour une image de circuit (ex. le nom du circuit).');
       return;
     }
-
-    if (category === 'gallery' && albumChoice === NEW_ALBUM && !newAlbum.trim()) {
-      setError("Saisissez le nom du nouvel album, ou choisissez « Aucun album ».");
+    if (needsAlbum && !albumId) {
+      setError('Choisissez un album pour cette photo de la galerie.');
       return;
     }
+
+    const chosenAlbumId = needsAlbum ? albumId : '';
 
     setSaving(true);
     try {
@@ -176,7 +80,7 @@ function MediaFormModal({ mode, media, albums = [], onClose, onSaved }) {
         await apiRequest(`${MEDIA_ENDPOINT}/${media._id}`, 'PUT', {
           altText: altText.trim(),
           category,
-          album: albumValue,
+          albumId: chosenAlbumId,
           sortOrder: Number(sortOrder) || 0,
         });
       } else {
@@ -184,13 +88,13 @@ function MediaFormModal({ mode, media, albums = [], onClose, onSaved }) {
         formData.append('file', file);
         formData.append('category', category);
         formData.append('altText', altText.trim());
-        formData.append('album', albumValue);
+        formData.append('albumId', chosenAlbumId);
         formData.append('sortOrder', String(Number(sortOrder) || 0));
         await apiRequest(MEDIA_ENDPOINT, 'POST', formData);
       }
       onSaved(isEdit ? 'Média mis à jour.' : 'Média ajouté.');
     } catch (err) {
-      setError(err?.message || "Une erreur est survenue. Réessayez.");
+      setError(err?.message || 'Une erreur est survenue. Réessayez.');
       setSaving(false);
     }
   }
@@ -232,12 +136,38 @@ function MediaFormModal({ mode, media, albums = [], onClose, onSaved }) {
         )}
 
         <Field label="Catégorie">
-          <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputClass}>
+          <select value={category} onChange={(e) => setCategory(e.target.value)} className={INPUT_CLASS}>
             <option value="circuit">Circuit</option>
             <option value="gallery">Galerie</option>
             <option value="hero">Hero (bannière)</option>
           </select>
         </Field>
+
+        {needsAlbum && (
+          <Field
+            label="Album"
+            hint={
+              noAlbumYet
+                ? undefined
+                : "Les albums se créent dans l'onglet « Albums » de la galerie."
+            }
+          >
+            {noAlbumYet ? (
+              <p className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800 ring-1 ring-amber-200">
+                Aucun album n’existe encore. Créez d’abord un album dans l’onglet « Albums » de la galerie.
+              </p>
+            ) : (
+              <select value={albumId} onChange={(e) => setAlbumId(e.target.value)} className={INPUT_CLASS}>
+                <option value="">Choisir un album…</option>
+                {albums.map((a) => (
+                  <option key={a._id} value={a._id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        )}
 
         <Field
           label={category === 'circuit' ? 'Titre (nom du circuit)' : 'Titre / description'}
@@ -252,45 +182,9 @@ function MediaFormModal({ mode, media, albums = [], onClose, onSaved }) {
             value={altText}
             onChange={(e) => setAltText(e.target.value)}
             placeholder={category === 'circuit' ? 'Ex. Tsingy de Bemaraha' : 'Décrivez le média'}
-            className={inputClass}
+            className={INPUT_CLASS}
           />
         </Field>
-
-        {category === 'gallery' && (
-          <div className="space-y-3">
-            <Field
-              label="Album"
-              hint="Optionnel. Choisissez un album existant ou créez-en un nouveau pour regrouper les photos."
-            >
-              <select
-                value={albumChoice}
-                onChange={(e) => setAlbumChoice(e.target.value)}
-                className={inputClass}
-              >
-                <option value="">Aucun album</option>
-                {albums.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-                <option value={NEW_ALBUM}>+ Nouvel album…</option>
-              </select>
-            </Field>
-
-            {albumChoice === NEW_ALBUM && (
-              <Field label="Nom du nouvel album">
-                <input
-                  type="text"
-                  value={newAlbum}
-                  onChange={(e) => setNewAlbum(e.target.value)}
-                  placeholder="Ex. Nosy Be"
-                  autoFocus
-                  className={inputClass}
-                />
-              </Field>
-            )}
-          </div>
-        )}
 
         <Field label="Ordre d'affichage" hint="Les plus petits numéros apparaissent en premier.">
           <input
@@ -298,7 +192,7 @@ function MediaFormModal({ mode, media, albums = [], onClose, onSaved }) {
             min="0"
             value={sortOrder}
             onChange={(e) => setSortOrder(e.target.value)}
-            className={inputClass}
+            className={INPUT_CLASS}
           />
         </Field>
 
@@ -319,7 +213,7 @@ function MediaFormModal({ mode, media, albums = [], onClose, onSaved }) {
           </button>
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || noAlbumYet}
             className="rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-500/25 transition hover:from-emerald-600 hover:to-teal-600 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {saving ? (isEdit ? 'Enregistrement…' : 'Envoi en cours…') : isEdit ? 'Enregistrer' : 'Ajouter'}
@@ -337,22 +231,17 @@ function MediaFormModal({ mode, media, albums = [], onClose, onSaved }) {
  */
 export default function MediaSection({ search = '' }) {
   const [items, setItems] = useState([]);
+  const [albums, setAlbums] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [filter, setFilter] = useState('all');
-  const [albumFilter, setAlbumFilter] = useState('all');
   const [galleryView, setGalleryView] = useState('photos'); // 'photos' | 'albums'
-
-  // Album delete flow
-  const [albumToDelete, setAlbumToDelete] = useState(null); // { name, count, cover }
-  const [albumConfirm, setAlbumConfirm] = useState('');
-  const [albumDeleting, setAlbumDeleting] = useState(false);
-  const [albumDeleteError, setAlbumDeleteError] = useState('');
+  const [albumFilter, setAlbumFilter] = useState('all'); // 'all' | album id
   const [form, setForm] = useState(null); // null | { mode: 'create' } | { mode: 'edit', media }
   const [notice, setNotice] = useState('');
 
-  // Delete flow
+  // Photo delete flow
   const [toDelete, setToDelete] = useState(null);
   const [withCircuit, setWithCircuit] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -363,9 +252,13 @@ export default function MediaSection({ search = '' }) {
 
     async function load() {
       try {
-        const data = await apiRequest(MEDIA_ENDPOINT, 'GET');
+        const [mediaData, albumData] = await Promise.all([
+          apiRequest(MEDIA_ENDPOINT, 'GET'),
+          apiRequest(ALBUM_ENDPOINT, 'GET'),
+        ]);
         if (cancelled) return;
-        setItems(Array.isArray(data) ? data : data?.media ?? []);
+        setItems(Array.isArray(mediaData) ? mediaData : mediaData?.media ?? []);
+        setAlbums(Array.isArray(albumData) ? albumData : []);
         setLoadError('');
       } catch (err) {
         if (!cancelled) setLoadError(err?.message || 'Impossible de charger les médias.');
@@ -385,6 +278,9 @@ export default function MediaSection({ search = '' }) {
     setReloadKey((k) => k + 1);
   }
 
+  const albumNameById = useMemo(() => new Map(albums.map((a) => [a._id, a.name])), [albums]);
+  const albumsWithPhotos = useMemo(() => albums.filter((a) => a.count > 0), [albums]);
+
   const counts = useMemo(() => {
     const result = { all: items.length, circuit: 0, gallery: 0, hero: 0 };
     items.forEach((m) => {
@@ -393,74 +289,30 @@ export default function MediaSection({ search = '' }) {
     return result;
   }, [items]);
 
-  // Albums built from the gallery items: name, photo count and cover (first photo by order)
-  const albumStats = useMemo(() => {
-    const map = new Map();
-    items.forEach((m) => {
-      if (m.category !== 'gallery' || !m.album) return;
-      if (!map.has(m.album)) map.set(m.album, { name: m.album, count: 0, cover: m });
-      map.get(m.album).count += 1;
-    });
-    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
-  }, [items]);
-
-  const albums = useMemo(() => albumStats.map((a) => a.name), [albumStats]);
-
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return items.filter(
-      (m) =>
-        (filter === 'all' || m.category === filter) &&
-        (filter !== 'gallery' || albumFilter === 'all' || m.album === albumFilter) &&
-        (!q ||
-          (m.altText || '').toLowerCase().includes(q) ||
-          (m.album || '').toLowerCase().includes(q))
-    );
-  }, [items, filter, albumFilter, search]);
+    return items.filter((m) => {
+      if (filter !== 'all' && m.category !== filter) return false;
+      if (filter === 'gallery' && albumFilter !== 'all' && m.albumId !== albumFilter) return false;
+      if (!q) return true;
+      return (
+        (m.altText || '').toLowerCase().includes(q) ||
+        (albumNameById.get(m.albumId) || '').toLowerCase().includes(q)
+      );
+    });
+  }, [items, filter, albumFilter, search, albumNameById]);
 
   const showAlbums = filter === 'gallery' && galleryView === 'albums';
-
-  const visibleAlbums = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return albumStats.filter((a) => !q || a.name.toLowerCase().includes(q));
-  }, [albumStats, search]);
-
-  function openAlbumDelete(album) {
-    setAlbumToDelete(album);
-    setAlbumConfirm('');
-    setAlbumDeleteError('');
-  }
-
-  function closeAlbumDelete() {
-    if (albumDeleting) return;
-    setAlbumToDelete(null);
-  }
-
-  async function handleAlbumDelete() {
-    if (!albumToDelete || albumConfirm.trim() !== albumToDelete.name) return;
-    setAlbumDeleting(true);
-    setAlbumDeleteError('');
-
-    const { name, count } = albumToDelete;
-    try {
-      await apiRequest(`${MEDIA_ENDPOINT}/albums/${encodeURIComponent(name)}`, 'DELETE', {
-        confirmName: albumConfirm.trim(),
-      });
-      setAlbumToDelete(null);
-      if (albumFilter === name) setAlbumFilter('all');
-      setNotice(`Album « ${name} » supprimé (${count} photo${count > 1 ? 's' : ''}).`);
-      refresh();
-    } catch (err) {
-      setAlbumDeleteError(err?.message || "Suppression impossible. Réessayez.");
-      refresh(); // some photos may already have been deleted
-    } finally {
-      setAlbumDeleting(false);
-    }
-  }
 
   function handleSaved(message) {
     setForm(null);
     setNotice(message);
+    refresh();
+  }
+
+  function handleAlbumsChanged(message) {
+    if (message) setNotice(message);
+    setAlbumFilter('all');
     refresh();
   }
 
@@ -527,14 +379,16 @@ export default function MediaSection({ search = '' }) {
           })}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setForm({ mode: 'create' })}
-          className="flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-500/25 transition hover:from-emerald-600 hover:to-teal-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-        >
-          <PlusIcon />
-          Ajouter un média
-        </button>
+        {!showAlbums && (
+          <button
+            type="button"
+            onClick={() => setForm({ mode: 'create' })}
+            className="flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-500/25 transition hover:from-emerald-600 hover:to-teal-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+          >
+            <PlusIcon />
+            Ajouter un média
+          </button>
+        )}
       </div>
 
       {/* Photos / Albums switch (gallery only) */}
@@ -542,7 +396,7 @@ export default function MediaSection({ search = '' }) {
         <div className="inline-flex rounded-xl bg-slate-100 p-1" role="tablist" aria-label="Affichage de la galerie">
           {[
             ['photos', 'Photos'],
-            ['albums', `Albums (${albumStats.length})`],
+            ['albums', `Albums (${albums.length})`],
           ].map(([id, label]) => (
             <button
               key={id}
@@ -551,9 +405,7 @@ export default function MediaSection({ search = '' }) {
               aria-selected={galleryView === id}
               onClick={() => setGalleryView(id)}
               className={`rounded-lg px-4 py-1.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
-                galleryView === id
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700'
+                galleryView === id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
               }`}
             >
               {label}
@@ -563,25 +415,23 @@ export default function MediaSection({ search = '' }) {
       )}
 
       {/* Album filter (gallery photos only) */}
-      {filter === 'gallery' && galleryView === 'photos' && albums.length > 0 && (
+      {filter === 'gallery' && galleryView === 'photos' && albumsWithPhotos.length > 0 && (
         <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1">
-          <span className="shrink-0 text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Album
-          </span>
-          {['all', ...albums].map((name) => {
-            const active = albumFilter === name;
+          <span className="shrink-0 text-xs font-semibold uppercase tracking-wider text-slate-400">Album</span>
+          {[{ _id: 'all', name: 'Tous les albums' }, ...albumsWithPhotos].map((a) => {
+            const active = albumFilter === a._id;
             return (
               <button
-                key={name}
+                key={a._id}
                 type="button"
-                onClick={() => setAlbumFilter(name)}
+                onClick={() => setAlbumFilter(a._id)}
                 className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
                   active
                     ? 'bg-emerald-500 text-white'
                     : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
                 }`}
               >
-                {name === 'all' ? 'Tous les albums' : name}
+                {a.name}
               </button>
             );
           })}
@@ -633,6 +483,20 @@ export default function MediaSection({ search = '' }) {
         </div>
       )}
 
+      {/* Albums view */}
+      {!loading && !loadError && showAlbums && (
+        <AlbumsPanel
+          albums={albums}
+          search={search}
+          onChanged={handleAlbumsChanged}
+          onViewPhotos={(albumId) => {
+            setAlbumFilter(albumId);
+            setGalleryView('photos');
+          }}
+        />
+      )}
+
+      {/* Photos view: empty state */}
       {!loading && !loadError && !showAlbums && visible.length === 0 && (
         <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white p-10 text-center">
           <p className="text-sm font-semibold text-slate-700">
@@ -646,186 +510,70 @@ export default function MediaSection({ search = '' }) {
         </div>
       )}
 
-      {/* Grid */}
+      {/* Photos view: grid */}
       {!loading && !loadError && !showAlbums && visible.length > 0 && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {visible.map((media) => (
-            <article
-              key={media._id}
-              className="group overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 transition hover:shadow-lg"
-            >
-              <div className="relative">
-                <MediaThumb media={media} className="h-44 w-full" />
-                <span
-                  className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${
-                    CATEGORY_STYLE[media.category] ?? 'bg-slate-50 text-slate-700 ring-slate-200'
-                  }`}
-                >
-                  {CATEGORY_LABEL[media.category] ?? media.category}
-                </span>
-                {media.type === 'video' && (
-                  <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-slate-900/80 px-2.5 py-1 text-[11px] font-semibold text-white">
-                    <PlayIcon />
-                    Vidéo
+          {visible.map((media) => {
+            const albumName = albumNameById.get(media.albumId);
+            return (
+              <article
+                key={media._id}
+                className="group overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 transition hover:shadow-lg"
+              >
+                <div className="relative">
+                  <MediaThumb media={media} className="h-44 w-full" />
+                  <span
+                    className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${
+                      CATEGORY_STYLE[media.category] ?? 'bg-slate-50 text-slate-700 ring-slate-200'
+                    }`}
+                  >
+                    {CATEGORY_LABEL[media.category] ?? media.category}
                   </span>
-                )}
-              </div>
-
-              <div className="space-y-3 p-4">
-                <div className="min-w-0">
-                  <h3 className="truncate text-sm font-semibold text-slate-900">
-                    {media.altText || 'Sans titre'}
-                  </h3>
-                  <p className="mt-0.5 truncate text-xs text-slate-500">
-                    Ordre : {media.sortOrder ?? 0}
-                    {media.album ? ` · Album : ${media.album}` : ''}
-                  </p>
+                  {media.type === 'video' && (
+                    <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-slate-900/80 px-2.5 py-1 text-[11px] font-semibold text-white">
+                      <PlayIcon />
+                      Vidéo
+                    </span>
+                  )}
                 </div>
 
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setForm({ mode: 'edit', media })}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
-                  >
-                    <EditIcon />
-                    Modifier
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openDelete(media)}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
-                  >
-                    <TrashIcon />
-                    Supprimer
-                  </button>
+                <div className="space-y-3 p-4">
+                  <div className="min-w-0">
+                    <h3 className="truncate text-sm font-semibold text-slate-900">
+                      {media.altText || 'Sans titre'}
+                    </h3>
+                    <p className="mt-0.5 truncate text-xs text-slate-500">
+                      Ordre : {media.sortOrder ?? 0}
+                      {albumName ? ` · Album : ${albumName}` : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setForm({ mode: 'edit', media })}
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
+                    >
+                      <EditIcon />
+                      Modifier
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openDelete(media)}
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <TrashIcon />
+                      Supprimer
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </div>
       )}
 
-      {/* Albums view */}
-      {!loading && !loadError && showAlbums && visibleAlbums.length === 0 && (
-        <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white p-10 text-center">
-          <p className="text-sm font-semibold text-slate-700">
-            {albumStats.length === 0 ? "Aucun album pour le moment." : 'Aucun album ne correspond à votre recherche.'}
-          </p>
-          {albumStats.length === 0 && (
-            <p className="mt-1 text-sm text-slate-500">
-              Créez un album en ajoutant une photo de la galerie avec « + Nouvel album… ».
-            </p>
-          )}
-        </div>
-      )}
-
-      {!loading && !loadError && showAlbums && visibleAlbums.length > 0 && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {visibleAlbums.map((album) => (
-            <article
-              key={album.name}
-              className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 transition hover:shadow-lg"
-            >
-              <MediaThumb media={album.cover} className="h-44 w-full" />
-
-              <div className="space-y-3 p-4">
-                <div className="min-w-0">
-                  <h3 className="truncate text-sm font-semibold text-slate-900">{album.name}</h3>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    {album.count} photo{album.count > 1 ? 's' : ''}
-                  </p>
-                </div>
-
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAlbumFilter(album.name);
-                      setGalleryView('photos');
-                    }}
-                    className="flex flex-1 items-center justify-center rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
-                  >
-                    Voir les photos
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openAlbumDelete(album)}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
-                  >
-                    <TrashIcon />
-                    Supprimer
-                  </button>
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
-
-      {/* Album delete confirmation */}
-      {albumToDelete && (
-        <Modal title="Supprimer cet album ?" onClose={closeAlbumDelete} busy={albumDeleting}>
-          <div className="space-y-4">
-            <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200">
-              <MediaThumb media={albumToDelete.cover} className="h-16 w-16 shrink-0 rounded-xl" />
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-slate-900">{albumToDelete.name}</p>
-                <p className="text-xs text-slate-500">
-                  {albumToDelete.count} photo{albumToDelete.count > 1 ? 's' : ''}
-                </p>
-              </div>
-            </div>
-
-            <p className="rounded-xl bg-rose-50 p-3.5 text-sm text-rose-800 ring-1 ring-rose-200">
-              <span className="font-semibold">
-                {albumToDelete.count} photo{albumToDelete.count > 1 ? 's seront supprimées' : ' sera supprimée'}{' '}
-                définitivement
-              </span>{' '}
-              de Cloudinary et de la base de données. Cette action est irréversible.
-            </p>
-
-            <Field label={`Pour confirmer, tapez le nom de l'album : ${albumToDelete.name}`}>
-              <input
-                type="text"
-                value={albumConfirm}
-                onChange={(e) => setAlbumConfirm(e.target.value)}
-                placeholder={albumToDelete.name}
-                autoComplete="off"
-                autoFocus
-                className={inputClass}
-              />
-            </Field>
-
-            {albumDeleteError && (
-              <p role="alert" className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700 ring-1 ring-rose-200">
-                {albumDeleteError}
-              </p>
-            )}
-
-            <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={closeAlbumDelete}
-                disabled={albumDeleting}
-                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60"
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                onClick={handleAlbumDelete}
-                disabled={albumDeleting || albumConfirm.trim() !== albumToDelete.name}
-                className="rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-rose-600/25 transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {albumDeleting ? 'Suppression…' : "Supprimer l'album et ses photos"}
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      {/* Create / edit modal */}
+      {/* Create / edit photo modal */}
       {form && (
         <MediaFormModal
           mode={form.mode}
@@ -836,7 +584,7 @@ export default function MediaSection({ search = '' }) {
         />
       )}
 
-      {/* Delete confirmation */}
+      {/* Photo delete confirmation */}
       {toDelete && (
         <Modal title="Supprimer ce média ?" onClose={closeDelete} busy={deleting}>
           <div className="space-y-4">

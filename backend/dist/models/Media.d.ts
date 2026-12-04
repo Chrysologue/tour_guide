@@ -1,9 +1,9 @@
 import { Document, Types } from 'mongoose';
 export interface IMedia extends Document {
     circuitId?: Types.ObjectId | null;
+    albumId?: Types.ObjectId | null;
     type: 'image' | 'video';
     category: 'hero' | 'gallery' | 'circuit';
-    album: string;
     url: string;
     publicId: string;
     altText: string;

@@ -12,6 +12,7 @@ const mediaRoutes_js_1 = __importDefault(require("./routes/mediaRoutes.js"));
 const reviewRoutes_js_1 = __importDefault(require("./routes/reviewRoutes.js"));
 const inquiryRoutes_js_1 = __importDefault(require("./routes/inquiryRoutes.js"));
 const siteSettingRoutes_js_1 = __importDefault(require("./routes/siteSettingRoutes.js"));
+const albumRoutes_js_1 = __importDefault(require("./routes/albumRoutes.js"));
 const cors_1 = __importDefault(require("cors"));
 const cookie_parser_1 = __importDefault(require("cookie-parser"));
 const app = (0, express_1.default)();
@@ -27,6 +28,7 @@ app.use("/api/medias", mediaRoutes_js_1.default);
 app.use("/api/reviews", reviewRoutes_js_1.default);
 app.use("/api/inquiries", inquiryRoutes_js_1.default);
 app.use('/api/settings', siteSettingRoutes_js_1.default);
+app.use("/api/albums", albumRoutes_js_1.default);
 const port = process.env.PORT;
 app.get("/", (req, res) => {
     return res.status(200).json({ message: "Welcome to Tour Guide API" });
