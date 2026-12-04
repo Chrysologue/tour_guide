@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { Circuit } from '../models/Circuit.js';
+import { Circuit, type ICircuit } from '../models/Circuit.js';
 
 // --- PUBLIC CONTROLLERS ---
 
@@ -44,7 +44,7 @@ export const adminGetAllCircuits = async (req: Request, res: Response) => {
 // Create a new circuit
 export const createCircuit = async (req: Request, res: Response) => {
   try {
-    const { title, slug, description, location, duration, price, currency, itinerary, isPublished } = req.body;
+    const { title, slug, description, location, duration, coverImage, isPublished } = req.body;
 
     // Check if slug already exists
     const existingSlug = await Circuit.findOne({ slug });
@@ -58,9 +58,7 @@ export const createCircuit = async (req: Request, res: Response) => {
       description,
       location,
       duration,
-      price,
-      currency,
-      itinerary,
+      coverImage,
       isPublished
     });
 
@@ -75,7 +73,16 @@ export const createCircuit = async (req: Request, res: Response) => {
 export const updateCircuit = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const updates = req.body;
+    const body = req.body ?? {};
+    const updates: Partial<Pick<ICircuit, 'title' | 'slug' | 'description' | 'location' | 'duration' | 'coverImage' | 'isPublished'>> = {};
+
+    if (body.title !== undefined) updates.title = body.title;
+    if (body.slug !== undefined) updates.slug = body.slug;
+    if (body.description !== undefined) updates.description = body.description;
+    if (body.location !== undefined) updates.location = body.location;
+    if (body.duration !== undefined) updates.duration = body.duration;
+    if (body.coverImage !== undefined) updates.coverImage = body.coverImage;
+    if (body.isPublished !== undefined) updates.isPublished = body.isPublished;
 
     const updatedCircuit = await Circuit.findByIdAndUpdate(id, updates, { new: true, runValidators: true });
 
