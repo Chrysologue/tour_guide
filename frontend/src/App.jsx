@@ -1,6 +1,8 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import PublicLayout from './layouts/PublicLayout';
 import HomePage from './pages/HomePage';
+import GalleryPage from './pages/GalleryPage';
+import AlbumPage from './pages/AlbumPage';
 import ReviewsPage from './pages/ReviewsPage';
 import FaqsPage from './pages/FaqsPage';
 import AboutContactPage from './pages/AboutContactPage';
@@ -15,6 +17,8 @@ export default function App() {
         {/* Routes partageant la Navbar et le Footer publics */}
         <Route element={<PublicLayout />}>
           <Route path="/" element={<HomePage />} />
+          <Route path="/galerie" element={<GalleryPage />} />
+          <Route path="/galerie/:slug" element={<AlbumPage />} />
           <Route path="/avis" element={<ReviewsPage />} />
           <Route path="/faqs" element={<FaqsPage />} />
           <Route path="/a-propos-contact" element={<AboutContactPage />} />

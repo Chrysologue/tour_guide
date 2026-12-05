@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.deleteAlbum = exports.updateAlbum = exports.createAlbum = exports.getAlbumBySlug = exports.getAlbums = void 0;
+exports.deleteAlbum = exports.updateAlbum = exports.createAlbum = exports.getAlbumBySlug = exports.getPublicAlbums = exports.getAlbums = void 0;
 const mongoose_1 = require("mongoose");
 const Album_js_1 = require("../models/Album.js");
 const Media_js_1 = require("../models/Media.js");
@@ -88,7 +88,77 @@ const getAlbums = async (_req, res) => {
     }
 };
 exports.getAlbums = getAlbums;
-// One album (by slug) with all its photos
+// Reads a query-string integer safely (plain strings only), clamped to [min, max]
+function readPositiveInt(value, fallback, min, max) {
+    const parsed = typeof value === 'string' ? Number.parseInt(value, 10) : NaN;
+    if (!Number.isFinite(parsed))
+        return fallback;
+    return Math.min(Math.max(parsed, min), max);
+}
+// Paginated list of albums for the public gallery (infinite scroll).
+// Only albums that contain at least one photo are returned.
+// Response: { albums: [{ _id, name, slug, description, count, coverUrl, coverType }], page, pageSize, total, hasMore }
+const getPublicAlbums = async (req, res) => {
+    try {
+        const page = readPositiveInt(req.query.page, 1, 1, 100000);
+        const limit = readPositiveInt(req.query.limit, 12, 1, 48);
+        const [result] = await Media_js_1.Media.aggregate([
+            { $match: { category: 'gallery', albumId: { $ne: null } } },
+            { $sort: { sortOrder: 1, createdAt: -1, _id: 1 } },
+            {
+                $group: {
+                    _id: '$albumId',
+                    count: { $sum: 1 },
+                    coverUrl: { $first: '$url' },
+                    coverType: { $first: '$type' },
+                },
+            },
+            {
+                $lookup: {
+                    from: Album_js_1.Album.collection.name,
+                    localField: '_id',
+                    foreignField: '_id',
+                    as: 'album',
+                },
+            },
+            { $unwind: '$album' },
+            { $sort: { 'album.sortOrder': 1, 'album.name': 1, 'album._id': 1 } },
+            {
+                $facet: {
+                    items: [
+                        { $skip: (page - 1) * limit },
+                        { $limit: limit },
+                        {
+                            $project: {
+                                _id: '$album._id',
+                                name: '$album.name',
+                                slug: '$album.slug',
+                                description: '$album.description',
+                                count: 1,
+                                coverUrl: 1,
+                                coverType: 1,
+                            },
+                        },
+                    ],
+                    total: [{ $count: 'n' }],
+                },
+            },
+        ]);
+        const total = result?.total?.[0]?.n ?? 0;
+        return res.status(200).json({
+            albums: result?.items ?? [],
+            page,
+            pageSize: limit,
+            total,
+            hasMore: page * limit < total,
+        });
+    }
+    catch (err) {
+        return res.status(500).json({ error: err.message });
+    }
+};
+exports.getPublicAlbums = getPublicAlbums;
+// One album (by slug) with its photos, paginated (?page=1&limit=48)
 const getAlbumBySlug = async (req, res) => {
     try {
         const slug = String(req.params.slug ?? '').toLowerCase();
@@ -96,10 +166,16 @@ const getAlbumBySlug = async (req, res) => {
         if (!album) {
             return res.status(404).json({ error: 'Album introuvable.' });
         }
-        const photos = await Media_js_1.Media.find({ albumId: album._id, category: 'gallery' }).sort({
-            sortOrder: 1,
-            createdAt: -1,
-        });
+        const page = readPositiveInt(req.query.page, 1, 1, 100000);
+        const limit = readPositiveInt(req.query.limit, 48, 1, 100);
+        const filter = { albumId: album._id, category: 'gallery' };
+        const [photos, total] = await Promise.all([
+            Media_js_1.Media.find(filter)
+                .sort({ sortOrder: 1, createdAt: -1, _id: 1 }) // _id keeps the order stable between pages
+                .skip((page - 1) * limit)
+                .limit(limit),
+            Media_js_1.Media.countDocuments(filter),
+        ]);
         return res.status(200).json({
             album: {
                 _id: album._id,
@@ -108,6 +184,10 @@ const getAlbumBySlug = async (req, res) => {
                 description: album.description,
             },
             photos,
+            page,
+            pageSize: limit,
+            total,
+            hasMore: page * limit < total,
         });
     }
     catch (err) {

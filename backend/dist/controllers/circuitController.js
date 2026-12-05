@@ -44,7 +44,7 @@ exports.adminGetAllCircuits = adminGetAllCircuits;
 // Create a new circuit
 const createCircuit = async (req, res) => {
     try {
-        const { title, slug, description, location, duration, price, currency, itinerary, isPublished } = req.body;
+        const { title, slug, description, location, duration, coverImage, isPublished } = req.body;
         // Check if slug already exists
         const existingSlug = await Circuit_js_1.Circuit.findOne({ slug });
         if (existingSlug) {
@@ -56,9 +56,7 @@ const createCircuit = async (req, res) => {
             description,
             location,
             duration,
-            price,
-            currency,
-            itinerary,
+            coverImage,
             isPublished
         });
         const savedCircuit = await newCircuit.save();
@@ -73,7 +71,22 @@ exports.createCircuit = createCircuit;
 const updateCircuit = async (req, res) => {
     try {
         const { id } = req.params;
-        const updates = req.body;
+        const body = req.body ?? {};
+        const updates = {};
+        if (body.title !== undefined)
+            updates.title = body.title;
+        if (body.slug !== undefined)
+            updates.slug = body.slug;
+        if (body.description !== undefined)
+            updates.description = body.description;
+        if (body.location !== undefined)
+            updates.location = body.location;
+        if (body.duration !== undefined)
+            updates.duration = body.duration;
+        if (body.coverImage !== undefined)
+            updates.coverImage = body.coverImage;
+        if (body.isPublished !== undefined)
+            updates.isPublished = body.isPublished;
         const updatedCircuit = await Circuit_js_1.Circuit.findByIdAndUpdate(id, updates, { new: true, runValidators: true });
         if (!updatedCircuit) {
             return res.status(404).json({ error: 'Circuit not found' });

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import logo from '../assets/logo-malaso.jpeg';
 
 const NAV_LINKS = [
@@ -9,6 +9,25 @@ const NAV_LINKS = [
   { to: '/a-propos-contact', label: 'À propos & Contact' },
   { to: '/faqs', label: 'FAQs' },
 ];
+
+// NavLink marks the link of the current page as active. A link stays active on its
+// sub-pages too (e.g. "Galerie" on /galerie/nosy-be). Only "Accueil" must match exactly,
+// otherwise it would be active on every page.
+const isExactLink = (to) => to === '/';
+
+const desktopLinkClass = ({ isActive }) =>
+  `border-b-2 pb-1 transition ${
+    isActive
+      ? 'border-[#C87D28] text-[#C87D28]'
+      : 'border-transparent hover:text-[#C87D28]'
+  }`;
+
+const mobileLinkClass = ({ isActive }) =>
+  `block rounded-lg px-3 py-2 transition ${
+    isActive
+      ? 'bg-amber-900/10 text-[#C87D28]'
+      : 'hover:bg-amber-900/5 hover:text-[#C87D28]'
+  }`;
 
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -39,13 +58,14 @@ export default function Navbar() {
         {/* Navigation bureau + bouton Découvrir unique */}
         <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#4A2C18]">
           {NAV_LINKS.map((link) => (
-            <Link
+            <NavLink
               key={link.to}
               to={link.to}
-              className="hover:text-[#C87D28] transition"
+              end={isExactLink(link.to)}
+              className={desktopLinkClass}
             >
               {link.label}
-            </Link>
+            </NavLink>
           ))}
           <Link
             to="/circuits"
@@ -97,21 +117,22 @@ export default function Navbar() {
 
       {/* Menu déroulant mobile (liens + bouton Découvrir) */}
       {menuOpen && (
-        <nav className="md:hidden bg-[#FBF7EF] border-t border-amber-900/15 px-6 py-4 space-y-3 text-sm font-medium text-[#4A2C18]">
+        <nav className="md:hidden bg-[#FBF7EF] border-t border-amber-900/15 px-6 py-4 space-y-1 text-sm font-medium text-[#4A2C18]">
           {NAV_LINKS.map((link) => (
-            <Link
+            <NavLink
               key={link.to}
               to={link.to}
+              end={isExactLink(link.to)}
               onClick={() => setMenuOpen(false)}
-              className="block py-1.5 hover:text-[#C87D28] transition"
+              className={mobileLinkClass}
             >
               {link.label}
-            </Link>
+            </NavLink>
           ))}
           <Link
             to="/circuits"
             onClick={() => setMenuOpen(false)}
-            className="block w-full text-center mt-2 px-4 py-2.5 rounded-full bg-[#4A2C18] text-[#FBF7EF] font-medium hover:bg-[#6B3F22] transition duration-300"
+            className="block w-full text-center mt-3 px-4 py-2.5 rounded-full bg-[#4A2C18] text-[#FBF7EF] font-medium hover:bg-[#6B3F22] transition duration-300"
           >
             Découvrir
           </Link>
