@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiRequest } from '../api/client';
+import useDocumentTitle from '../hooks/useDocumentTitle';
 
 const CONTACT_EMAIL = 'levoyageurdemadagascar@gmail.com';
 
@@ -97,6 +98,7 @@ export default function AboutContactPage() {
     }
   };
 
+  useDocumentTitle('À propos & Contact | Malaso Voyageur')
   return (
     <div className="max-w-6xl w-full mx-auto px-6 py-16 space-y-16 text-[#3B2313]">
       {/* À propos */}

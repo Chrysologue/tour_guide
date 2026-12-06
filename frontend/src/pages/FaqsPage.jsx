@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-
+import useDocumentTitle from '../hooks/useDocumentTitle';
 const FAQ_ITEMS = [
   {
     question: 'Quelle est la meilleure période pour visiter Madagascar ?',
@@ -50,6 +50,7 @@ export default function FaqsPage() {
     setOpenIndex((prev) => (prev === index ? null : index));
   };
 
+  useDocumentTitle('Questions fréquentes | Malaso Voyageur')
   return (
     <section className="max-w-4xl w-full mx-auto px-6 py-16 text-[#3B2313]">
       <div className="max-w-2xl">

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiRequest } from '../api/client';
 import Footer from '../components/Footer';
+import useDocumentTitle from '../hooks/useDocumentTitle';
 
 export default function ReviewsPage() {
   const [reviews, setReviews] = useState([]);
@@ -23,6 +24,8 @@ export default function ReviewsPage() {
 
     loadAllApprovedReviews();
   }, []);
+
+  useDocumentTitle('Avis voyageurs | Malaso Voyageur')
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF7EF] text-[#3B2313]">

@@ -4,6 +4,7 @@ import HeroVideoSlider from '../components/HeroVideoSlider';
 import AboutSection from '../components/AboutSection';
 import CircuitsSection from '../components/CircuitsSection';
 import ReviewsSection from '../components/ReviewsSection';
+import useDocumentTitle from '../hooks/useDocumentTitle';
 
 export default function HomePage() {
   const { hash } = useLocation();
@@ -18,6 +19,8 @@ export default function HomePage() {
       }, 100);
     }
   }, [hash]);
+
+  useDocumentTitle('Accueil | Malaso Voyageur')
 
   return (
     <div id="top" className="min-h-screen flex flex-col bg-[#FBF7EF]">
