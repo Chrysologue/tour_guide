@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { isValidObjectId } from 'mongoose';
+import { isValidObjectId, Types } from 'mongoose';
 import type { UploadApiResponse } from 'cloudinary';
 import { Media } from '../models/Media.js';
 import { Circuit } from '../models/Circuit.js';
@@ -111,6 +111,7 @@ export const createMedia = async (req: Request, res: Response) => {
 
     return res.status(201).json({ message: 'Media added successfully', media: savedMedia });
   } catch (err: any) {
+    console.error('Media error:', err);
     // Don't leave an orphaned file in Cloudinary if the DB save failed
     if (uploaded) {
       await cloudinary.uploader
@@ -147,10 +148,10 @@ export const updateMedia = async (req: Request, res: Response) => {
       updates.category = category;
     }
 
-    // A circuit's cover image can't be moved to another category
+    // An image used by a circuit (cover or gallery) can't be moved to another category
     if (existing.category === 'circuit' && nextCategory !== 'circuit') {
-      if (await Circuit.exists({ coverImage: id })) {
-        return res.status(409).json({ error: "Cette image est utilisée comme couverture d'un circuit." });
+      if (await Circuit.exists({ $or: [{ coverImage: id }, { gallery: id }] })) {
+        return res.status(409).json({ error: "Ce média est utilisé par un circuit (couverture ou galerie)." });
       }
     }
 
@@ -212,10 +213,14 @@ export const deleteMedia = async (req: Request, res: Response) => {
       await Circuit.deleteMany({ coverImage: id });
     }
 
+    // Remove it from the galleries of the circuits that listed it (those circuits are kept)
+    await Circuit.updateMany({ gallery: id }, { $pull: { gallery: new Types.ObjectId(id) } });
+
     return res.status(200).json({
       message: usedBy.length > 0 ? 'Media and linked circuit deleted successfully' : 'Media deleted successfully',
     });
   } catch (err: any) {
+    console.error('Media error:', err);
     return res.status(500).json({ error: err.message });
   }
 };

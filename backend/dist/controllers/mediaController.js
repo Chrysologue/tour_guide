@@ -101,6 +101,7 @@ const createMedia = async (req, res) => {
         return res.status(201).json({ message: 'Media added successfully', media: savedMedia });
     }
     catch (err) {
+        console.error('Media error:', err);
         // Don't leave an orphaned file in Cloudinary if the DB save failed
         if (uploaded) {
             await cloudinary_js_1.default.uploader
@@ -135,10 +136,10 @@ const updateMedia = async (req, res) => {
             nextCategory = category;
             updates.category = category;
         }
-        // A circuit's cover image can't be moved to another category
+        // An image used by a circuit (cover or gallery) can't be moved to another category
         if (existing.category === 'circuit' && nextCategory !== 'circuit') {
-            if (await Circuit_js_1.Circuit.exists({ coverImage: id })) {
-                return res.status(409).json({ error: "Cette image est utilisée comme couverture d'un circuit." });
+            if (await Circuit_js_1.Circuit.exists({ $or: [{ coverImage: id }, { gallery: id }] })) {
+                return res.status(409).json({ error: "Ce média est utilisé par un circuit (couverture ou galerie)." });
             }
         }
         // Albums only apply to gallery photos, and a gallery photo always needs one
@@ -191,11 +192,14 @@ const deleteMedia = async (req, res) => {
         if (usedBy.length > 0) {
             await Circuit_js_1.Circuit.deleteMany({ coverImage: id });
         }
+        // Remove it from the galleries of the circuits that listed it (those circuits are kept)
+        await Circuit_js_1.Circuit.updateMany({ gallery: id }, { $pull: { gallery: new mongoose_1.Types.ObjectId(id) } });
         return res.status(200).json({
             message: usedBy.length > 0 ? 'Media and linked circuit deleted successfully' : 'Media deleted successfully',
         });
     }
     catch (err) {
+        console.error('Media error:', err);
         return res.status(500).json({ error: err.message });
     }
 };

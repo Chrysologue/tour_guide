@@ -55,7 +55,7 @@ export function Field({ label, hint, children }) {
   );
 }
 
-export function Modal({ title, onClose, busy = false, children }) {
+export function Modal({ title, onClose, busy = false, wide = false, children }) {
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && !busy && onClose();
     document.addEventListener('keydown', onKey);
@@ -79,7 +79,7 @@ export function Modal({ title, onClose, busy = false, children }) {
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="relative max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl sm:p-6"
+        className={`relative max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6 ${wide ? 'sm:max-w-3xl' : 'sm:max-w-lg'}`}
       >
         <h2 className="mb-4 text-lg font-bold text-slate-900">{title}</h2>
         {children}

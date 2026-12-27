@@ -1,11 +1,29 @@
 import { Document, Types } from 'mongoose';
+export declare const CIRCUIT_TAGS: readonly ['nature-faune', 'randonnee', 'plages-iles', 'culture'];
+export type CircuitTag = (typeof CIRCUIT_TAGS)[number];
+export interface IItineraryDay {
+    dayStart: number;
+    dayEnd?: number | null;
+    title: string;
+    description: string;
+}
 export interface ICircuit extends Document {
     title: string;
     slug: string;
+    summary: string;
     description: string;
     location: string;
-    duration: string;
+    durationDays: number;
+    stops: string[];
+    highlights: string[];
+    itinerary: IItineraryDay[];
+    included: string[];
+    notIncluded: string[];
+    tags: CircuitTag[];
     coverImage?: Types.ObjectId | null;
+    gallery: Types.ObjectId[];
+    sortOrder: number;
+    isFeatured: boolean;
     isPublished: boolean;
     createdAt: Date;
     updatedAt: Date;
