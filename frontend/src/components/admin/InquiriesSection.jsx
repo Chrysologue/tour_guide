@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiRequest } from '../../api/client';
 import usePagedResource from '../../hooks/usePagedResource';
+import InquiryDetail from './InquiryDetail';
 
 const ENDPOINT = '/inquiries/admin/all';
 const PAGE_SIZE = 20;
@@ -59,50 +60,54 @@ function Badge({ badge }) {
 /* One row of the list                                                 */
 /* ------------------------------------------------------------------ */
 
-function InquiryRow({ inquiry }) {
+function InquiryRow({ inquiry, onOpen }) {
   const isNew = inquiry.status === 'new';
   const status = STATUS_BADGE[inquiry.status] ?? STATUS_BADGE.read;
   const type = TYPE_BADGE[inquiry.type] ?? TYPE_BADGE.contact;
 
   return (
-    <li
-      className={`flex gap-3 rounded-2xl p-4 shadow-sm ring-1 sm:gap-4 sm:p-5 ${
-        isNew ? 'bg-white ring-amber-200' : 'bg-white ring-slate-200'
-      }`}
-    >
-      {/* Unread dot */}
-      <span className="mt-2 flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
-        {isNew && <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />}
-      </span>
+    <li>
+      <button
+        type="button"
+        onClick={() => onOpen(inquiry._id)}
+        className={`flex w-full gap-3 rounded-2xl bg-white p-4 text-left shadow-sm ring-1 transition hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 sm:gap-4 sm:p-5 ${
+          isNew ? 'ring-amber-200 hover:ring-amber-300' : 'ring-slate-200 hover:ring-slate-300'
+        }`}
+      >
+        {/* Unread dot */}
+        <span className="mt-2 flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+          {isNew && <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />}
+        </span>
 
-      <div className="min-w-0 flex-1 space-y-1.5">
-        <div className="flex items-baseline justify-between gap-3">
-          <p className="min-w-0 truncate text-sm text-slate-900">
-            <span className={isNew ? 'font-bold' : 'font-semibold'}>{inquiry.name}</span>
-            <span className="ml-2 hidden text-xs text-slate-400 sm:inline">{inquiry.email}</span>
-          </p>
-          <time dateTime={inquiry.createdAt} className="shrink-0 text-xs text-slate-400">
-            {formatDate(inquiry.createdAt)}
-          </time>
-        </div>
-
-        <p className={`truncate text-sm ${isNew ? 'font-semibold text-slate-800' : 'text-slate-700'}`}>
-          {inquiry.subject}
-        </p>
-
-        {inquiry.preview && <p className="line-clamp-2 text-sm text-slate-500">{inquiry.preview}</p>}
-
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <Badge badge={type} />
-          <Badge badge={status} />
-          {inquiry.repliesCount > 0 && (
-            <span className="text-xs text-slate-400">
-              {inquiry.repliesCount} réponse{inquiry.repliesCount > 1 ? 's' : ''} envoyée
-              {inquiry.repliesCount > 1 ? 's' : ''}
+        <span className="block min-w-0 flex-1 space-y-1.5">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="block min-w-0 truncate text-sm text-slate-900">
+              <span className={isNew ? 'font-bold' : 'font-semibold'}>{inquiry.name}</span>
+              <span className="ml-2 hidden text-xs text-slate-400 sm:inline">{inquiry.email}</span>
             </span>
-          )}
-        </div>
-      </div>
+            <time dateTime={inquiry.createdAt} className="shrink-0 text-xs text-slate-400">
+              {formatDate(inquiry.createdAt)}
+            </time>
+          </span>
+
+          <span className={`block truncate text-sm ${isNew ? 'font-semibold text-slate-800' : 'text-slate-700'}`}>
+            {inquiry.subject}
+          </span>
+
+          {inquiry.preview && <span className="line-clamp-2 block text-sm text-slate-500">{inquiry.preview}</span>}
+
+          <span className="flex flex-wrap items-center gap-2 pt-1">
+            <Badge badge={type} />
+            <Badge badge={status} />
+            {inquiry.repliesCount > 0 && (
+              <span className="text-xs text-slate-400">
+                {inquiry.repliesCount} réponse{inquiry.repliesCount > 1 ? 's' : ''} envoyée
+                {inquiry.repliesCount > 1 ? 's' : ''}
+              </span>
+            )}
+          </span>
+        </span>
+      </button>
     </li>
   );
 }
@@ -115,7 +120,7 @@ function InquiryRow({ inquiry }) {
  * Loads the requests of one tab, page by page. The parent gives it key={filter},
  * so choosing another tab starts a fresh list.
  */
-function InquiryList({ status: filter, search }) {
+function InquiryList({ status: filter, search, onOpen }) {
   const endpoint = filter === 'all' ? ENDPOINT : `${ENDPOINT}?status=${encodeURIComponent(filter)}`;
 
   const { status, items, hasMore, loadingMore, error, loadMoreError, loadMore, retry } = usePagedResource({
@@ -130,8 +135,10 @@ function InquiryList({ status: filter, search }) {
     if (!q) return items;
     return items.filter((inquiry) =>
       [inquiry.name, inquiry.email, inquiry.subject, inquiry.circuitTitle, inquiry.preview].some((field) =>
-        String(field ?? '').toLowerCase().includes(q)
-      )
+        String(field ?? '')
+          .toLowerCase()
+          .includes(q),
+      ),
     );
   }, [items, search]);
 
@@ -181,7 +188,9 @@ function InquiryList({ status: filter, search }) {
           </p>
         )}
         {!searching && filter === 'all' && (
-          <p className="mt-1 text-sm text-slate-500">Les demandes de devis et les messages de contact apparaîtront ici.</p>
+          <p className="mt-1 text-sm text-slate-500">
+            Les demandes de devis et les messages de contact apparaîtront ici.
+          </p>
         )}
         {searching && hasMore && (
           <button
@@ -200,7 +209,7 @@ function InquiryList({ status: filter, search }) {
     <>
       <ul className="space-y-3">
         {visible.map((inquiry) => (
-          <InquiryRow key={inquiry._id} inquiry={inquiry} />
+          <InquiryRow key={inquiry._id} inquiry={inquiry} onOpen={onOpen} />
         ))}
       </ul>
 
@@ -228,7 +237,9 @@ function InquiryList({ status: filter, search }) {
           </button>
         )}
 
-        {!hasMore && items.length > PAGE_SIZE && <p className="text-xs text-slate-400">Toutes les demandes sont affichées.</p>}
+        {!hasMore && items.length > PAGE_SIZE && (
+          <p className="text-xs text-slate-400">Toutes les demandes sont affichées.</p>
+        )}
       </div>
     </>
   );
@@ -247,6 +258,8 @@ function InquiryList({ status: filter, search }) {
 export default function InquiriesSection({ search = '' }) {
   const [filter, setFilter] = useState('all');
   const [counts, setCounts] = useState(null); // { new, read, replied, archived }
+  const [openId, setOpenId] = useState(null); // request being read, or null for the list
+  const [reloadKey, setReloadKey] = useState(0); // changes when the list must be loaded again
 
   // Number of requests per status, for the tabs (a tiny request: one item only)
   useEffect(() => {
@@ -265,7 +278,17 @@ export default function InquiriesSection({ search = '' }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
+
+  // Back to the list, reloaded because a request may have changed (for example marked as read)
+  function closeDetail() {
+    setOpenId(null);
+    setReloadKey((key) => key + 1);
+  }
+
+  if (openId) {
+    return <InquiryDetail key={openId} id={openId} onBack={closeDetail} />;
+  }
 
   const countFor = (id) => {
     if (!counts) return null;
@@ -287,7 +310,9 @@ export default function InquiriesSection({ search = '' }) {
               onClick={() => setFilter(item.id)}
               aria-pressed={active}
               className={`flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
-                active ? 'bg-slate-900 text-white shadow' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
+                active
+                  ? 'bg-slate-900 text-white shadow'
+                  : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
               }`}
             >
               {item.label}
@@ -309,7 +334,7 @@ export default function InquiriesSection({ search = '' }) {
         })}
       </div>
 
-      <InquiryList key={filter} status={filter} search={search} />
+      <InquiryList key={`${filter}-${reloadKey}`} status={filter} search={search} onOpen={setOpenId} />
     </section>
   );
 }
