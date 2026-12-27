@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiRequest } from '../../api/client';
 import InquiryReplyBox from './InquiryReplyBox';
+import { Modal } from './AdminUi';
 
 const ENDPOINT = '/inquiries';
 
@@ -71,11 +72,36 @@ function InfoRow({ label, children }) {
 const linkClass =
   'text-emerald-700 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded';
 
+const ACTION_BUTTON =
+  'inline-flex items-center justify-center gap-2 rounded-xl bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-200 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 disabled:cursor-not-allowed disabled:opacity-50';
+
+function ActionIcon({ children }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="h-4 w-4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+const NOTICE_STYLE = {
+  success: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
+  error: 'bg-rose-50 text-rose-700 ring-rose-200',
+};
+
 function BackButton({ onBack }) {
   return (
     <button
       type="button"
-      onClick={onBack}
+      onClick={() => onBack()}
       className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-white hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
     >
       <svg
@@ -101,11 +127,16 @@ function BackButton({ onBack }) {
  *
  * Props:
  *  - id:     string        Id of the request
- *  - onBack: () => void    Back to the list
+ *  - onBack: (message?: string) => void    Back to the list (the message, if any, is shown there)
  */
 export default function InquiryDetail({ id, onBack }) {
   const [state, setState] = useState({ status: 'loading', inquiry: null, error: '', errorStatus: null });
   const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false); // a status change is in progress
+  const [notice, setNotice] = useState(null); // { type: 'success' | 'error', text }
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -160,6 +191,49 @@ export default function InquiryDetail({ id, onBack }) {
     );
   }
 
+  // Archive, restore or mark as unread
+  async function changeStatus(nextStatus, successText) {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+
+    try {
+      await apiRequest(`${ENDPOINT}/${encodeURIComponent(id)}`, 'PUT', { status: nextStatus });
+      setState((current) =>
+        current.inquiry ? { ...current, inquiry: { ...current.inquiry, status: nextStatus } } : current,
+      );
+      setNotice({ type: 'success', text: successText });
+      window.dispatchEvent(new Event('focus')); // refreshes the bell number
+    } catch (err) {
+      setNotice({ type: 'error', text: err?.message || 'Action impossible. Réessayez.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openDelete() {
+    setDeleteError('');
+    setConfirmDelete(true);
+  }
+
+  function closeDelete() {
+    if (!deleting) setConfirmDelete(false);
+  }
+
+  async function handleDelete() {
+    setDeleting(true);
+    setDeleteError('');
+
+    try {
+      await apiRequest(`${ENDPOINT}/${encodeURIComponent(id)}`, 'DELETE');
+      window.dispatchEvent(new Event('focus')); // the bell number may change
+      onBack('Demande supprimée.');
+    } catch (err) {
+      setDeleteError(err?.message || 'Suppression impossible. Réessayez.');
+      setDeleting(false);
+    }
+  }
+
   const { status, inquiry, error, errorStatus } = state;
 
   /* ---------- Loading ---------- */
@@ -210,16 +284,86 @@ export default function InquiryDetail({ id, onBack }) {
 
       {/* Header */}
       <header className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:p-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge badge={type} />
-          <Badge badge={badge} />
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge badge={type} />
+              <Badge badge={badge} />
+            </div>
+            <h2 className="mt-3 break-words text-xl font-bold leading-snug text-slate-900 sm:text-2xl">
+              {inquiry.subject}
+            </h2>
+            <p className="mt-1.5 text-sm text-slate-500">
+              Reçue le <time dateTime={inquiry.createdAt}>{formatFullDate(inquiry.createdAt)}</time>
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2 lg:shrink-0 lg:justify-end">
+            {inquiry.status !== 'new' && inquiry.status !== 'archived' && (
+              <button
+                type="button"
+                onClick={() => changeStatus('new', 'Demande marquée comme non lue.')}
+                disabled={busy}
+                className={ACTION_BUTTON}
+              >
+                <ActionIcon>
+                  <rect x="3" y="5" width="18" height="14" rx="2" />
+                  <path d="m3 7 9 6 9-6" />
+                </ActionIcon>
+                Marquer non lue
+              </button>
+            )}
+
+            {inquiry.status === 'archived' ? (
+              <button
+                type="button"
+                onClick={() => changeStatus(replies.length > 0 ? 'replied' : 'read', 'Demande restaurée.')}
+                disabled={busy}
+                className={ACTION_BUTTON}
+              >
+                <ActionIcon>
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                  <path d="M3 3v5h5" />
+                </ActionIcon>
+                Restaurer
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => changeStatus('archived', 'Demande archivée.')}
+                disabled={busy}
+                className={ACTION_BUTTON}
+              >
+                <ActionIcon>
+                  <rect x="3" y="4" width="18" height="4" rx="1" />
+                  <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M10 12h4" />
+                </ActionIcon>
+                Archiver
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={openDelete}
+              disabled={busy}
+              className={`${ACTION_BUTTON} !text-rose-600 !ring-rose-200 hover:!bg-rose-50`}
+            >
+              <ActionIcon>
+                <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+              </ActionIcon>
+              Supprimer
+            </button>
+          </div>
         </div>
-        <h2 className="mt-3 break-words text-xl font-bold leading-snug text-slate-900 sm:text-2xl">
-          {inquiry.subject}
-        </h2>
-        <p className="mt-1.5 text-sm text-slate-500">
-          Reçue le <time dateTime={inquiry.createdAt}>{formatFullDate(inquiry.createdAt)}</time>
-        </p>
+
+        {notice && (
+          <p
+            role={notice.type === 'error' ? 'alert' : 'status'}
+            className={`mt-4 rounded-xl px-4 py-3 text-sm ring-1 ${NOTICE_STYLE[notice.type]}`}
+          >
+            {notice.text}
+          </p>
+        )}
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
@@ -325,6 +469,51 @@ export default function InquiryDetail({ id, onBack }) {
           <InquiryReplyBox inquiry={inquiry} onReplied={handleReplied} />
         </div>
       </div>
+
+      {/* Delete confirmation */}
+      {confirmDelete && (
+        <Modal title="Supprimer cette demande ?" onClose={closeDelete} busy={deleting}>
+          <div className="space-y-4">
+            <div className="rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200">
+              <p className="truncate text-sm font-semibold text-slate-900">{inquiry.name}</p>
+              <p className="truncate text-xs text-slate-500">{inquiry.subject}</p>
+            </div>
+
+            <p className="text-sm text-slate-600">
+              La demande et vos réponses enregistrées seront supprimées définitivement. Les emails déjà envoyés ne
+              peuvent pas être repris. Cette action est irréversible.
+            </p>
+
+            {deleteError && (
+              <p
+                role="alert"
+                className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700 ring-1 ring-rose-200"
+              >
+                {deleteError}
+              </p>
+            )}
+
+            <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={closeDelete}
+                disabled={deleting}
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={deleting}
+                className="rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-rose-600/25 transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {deleting ? 'Suppression…' : 'Supprimer la demande'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

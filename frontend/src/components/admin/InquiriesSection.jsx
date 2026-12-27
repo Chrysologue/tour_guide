@@ -260,6 +260,7 @@ export default function InquiriesSection({ search = '' }) {
   const [counts, setCounts] = useState(null); // { new, read, replied, archived }
   const [openId, setOpenId] = useState(null); // request being read, or null for the list
   const [reloadKey, setReloadKey] = useState(0); // changes when the list must be loaded again
+  const [notice, setNotice] = useState(''); // message shown above the list (for example after a deletion)
 
   // Number of requests per status, for the tabs (a tiny request: one item only)
   useEffect(() => {
@@ -281,7 +282,8 @@ export default function InquiriesSection({ search = '' }) {
   }, [reloadKey]);
 
   // Back to the list, reloaded because a request may have changed (for example marked as read)
-  function closeDetail() {
+  function closeDetail(message) {
+    setNotice(typeof message === 'string' ? message : '');
     setOpenId(null);
     setReloadKey((key) => key + 1);
   }
@@ -333,6 +335,22 @@ export default function InquiriesSection({ search = '' }) {
           );
         })}
       </div>
+
+      {notice && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200"
+        >
+          <span>{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice('')}
+            className="shrink-0 text-xs font-semibold underline-offset-2 hover:underline"
+          >
+            Fermer
+          </button>
+        </div>
+      )}
 
       <InquiryList key={`${filter}-${reloadKey}`} status={filter} search={search} onOpen={setOpenId} />
     </section>
