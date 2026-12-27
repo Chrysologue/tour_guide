@@ -11,6 +11,7 @@ import CircuitInclusions from '../components/circuits/CircuitInclusions';
 import CircuitGallery from '../components/circuits/CircuitGallery';
 import OtherCircuits from '../components/circuits/OtherCircuits';
 import CircuitQuoteButton from '../components/circuits/CircuitQuoteButton';
+import QuoteModal from '../components/circuits/QuoteModal';
 
 const primaryButton =
   'inline-flex items-center justify-center rounded-full bg-[#4A2C18] px-6 py-2.5 text-sm font-semibold text-[#FBF7EF] transition hover:bg-[#6B3F22] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C87D28] focus-visible:ring-offset-2';
@@ -22,6 +23,7 @@ const primaryButton =
 function CircuitView({ slug }) {
   const [state, setState] = useState({ status: 'loading', circuit: null, error: '', errorStatus: null });
   const [attempt, setAttempt] = useState(0);
+  const [quoteOpen, setQuoteOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,9 +56,6 @@ function CircuitView({ slug }) {
   }
 
   const { status, circuit, error, errorStatus } = state;
-
-  // The quote form (next step) opens from here
-  function handleRequestQuote() {}
 
   useDocumentTitle(circuit ? `${circuit.title} | Circuits | Malaso Voyageurs` : undefined);
 
@@ -116,7 +115,9 @@ function CircuitView({ slug }) {
       <CircuitGallery photos={circuit.gallery} title={circuit.title} />
       <OtherCircuits currentSlug={circuit.slug} />
 
-      <CircuitQuoteButton onClick={handleRequestQuote} />
+      <CircuitQuoteButton onClick={() => setQuoteOpen(true)} />
+
+      {quoteOpen && <QuoteModal circuit={circuit} onClose={() => setQuoteOpen(false)} />}
     </>
   );
 }
