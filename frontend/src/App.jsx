@@ -9,10 +9,14 @@ import AboutContactPage from './pages/AboutContactPage';
 import AdminLoginPage from './pages/admin/AdminLoginPage';
 import AdminDashboardPage from './pages/admin/AdminDashboardPage';
 import ProtectedRoute from './components/admin/ProtectedRoute';
+import CircuitsPage from './pages/CircuitsPage';
+import CircuitDetailPage from './pages/CircuitDetailPage';
+import ScrollToTop from './components/ScrollToTop';
 
 export default function App() {
   return (
     <BrowserRouter>
+    <ScrollToTop />
       <Routes>
         {/* Routes partageant la Navbar et le Footer publics */}
         <Route element={<PublicLayout />}>
@@ -21,6 +25,8 @@ export default function App() {
           <Route path="/galerie/:slug" element={<AlbumPage />} />
           <Route path="/avis" element={<ReviewsPage />} />
           <Route path="/faqs" element={<FaqsPage />} />
+          <Route path="/circuits" element={<CircuitsPage />} />
+          <Route path="/circuits/:slug" element={<CircuitDetailPage />} />
           <Route path="/a-propos-contact" element={<AboutContactPage />} />
           <Route path="/admin/login" element={<AdminLoginPage />} />
         </Route>
