@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiRequest } from '../../api/client';
+import InquiryReplyBox from './InquiryReplyBox';
 
 const ENDPOINT = '/inquiries';
 
@@ -152,6 +153,13 @@ export default function InquiryDetail({ id, onBack }) {
     setAttempt((n) => n + 1);
   }
 
+  // After a reply is sent: show the new reply and the new status without reloading
+  function handleReplied({ replies, status: newStatus }) {
+    setState((current) =>
+      current.inquiry ? { ...current, inquiry: { ...current.inquiry, replies, status: newStatus } } : current,
+    );
+  }
+
   const { status, inquiry, error, errorStatus } = state;
 
   /* ---------- Loading ---------- */
@@ -221,7 +229,7 @@ export default function InquiryDetail({ id, onBack }) {
         </Card>
 
         {/* Visitor and trip details (right column on large screens, under the message on small ones) */}
-        <div className="space-y-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:sticky lg:top-6">
+        <div className="space-y-6 lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:sticky lg:top-6">
           <Card title="Contact">
             <div className="mb-4 flex items-center gap-3">
               <span
@@ -311,6 +319,11 @@ export default function InquiryDetail({ id, onBack }) {
             </ol>
           )}
         </Card>
+
+        {/* Answer the visitor */}
+        <div className="lg:col-start-1 lg:row-start-3">
+          <InquiryReplyBox inquiry={inquiry} onReplied={handleReplied} />
+        </div>
       </div>
     </div>
   );
