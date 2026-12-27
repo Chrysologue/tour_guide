@@ -9,6 +9,7 @@ import CircuitOverview from '../components/circuits/CircuitOverview';
 import CircuitItinerary from '../components/circuits/CircuitItinerary';
 import CircuitInclusions from '../components/circuits/CircuitInclusions';
 import CircuitGallery from '../components/circuits/CircuitGallery';
+import OtherCircuits from '../components/circuits/OtherCircuits';
 import CircuitQuoteButton from '../components/circuits/CircuitQuoteButton';
 
 const primaryButton =
@@ -113,10 +114,9 @@ function CircuitView({ slug }) {
       <CircuitItinerary itinerary={circuit.itinerary} />
       <CircuitInclusions included={circuit.included} notIncluded={circuit.notIncluded} />
       <CircuitGallery photos={circuit.gallery} title={circuit.title} />
+      <OtherCircuits currentSlug={circuit.slug} />
 
       <CircuitQuoteButton onClick={handleRequestQuote} />
-
-      {/* The next files add the sections here: hero, route, description, program, photos... */}
     </>
   );
 }
