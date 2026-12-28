@@ -1,188 +1,213 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiRequest } from '../api/client';
+import ReviewDialog from './ReviewDialog';
 
+const HOW_MANY = 3;
+
+function Stars({ rating }) {
+  return (
+    <div className="flex gap-0.5" role="img" aria-label={`Note : ${rating} sur 5`}>
+      {[1, 2, 3, 4, 5].map((value) => (
+        <svg
+          key={value}
+          viewBox="0 0 24 24"
+          className={`h-5 w-5 ${value <= rating ? 'text-[#E0A024]' : 'text-[#4A2C18]/15'}`}
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path d="M12 2.5l2.94 5.96 6.58.96-4.76 4.64 1.12 6.55L12 17.52l-5.88 3.09 1.12-6.55L2.48 9.42l6.58-.96L12 2.5z" />
+        </svg>
+      ))}
+    </div>
+  );
+}
+
+// "Marie Dupont" -> "MD"
+function getInitials(name) {
+  const letters = String(name ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0]);
+  return letters.join('').toUpperCase() || '?';
+}
+
+// "2026-12-28T…" -> "décembre 2026"
+function formatMonth(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+}
+
+function ReviewCard({ review }) {
+  const date = formatMonth(review.createdAt);
+
+  return (
+    <li className="flex h-full min-w-0 flex-col rounded-3xl border border-amber-900/10 bg-white p-6 shadow-sm sm:p-7">
+      <div className="flex items-center justify-between gap-3">
+        <Stars rating={review.rating} />
+        <span className="select-none font-serif text-5xl leading-none text-[#C87D28]/30" aria-hidden="true">
+          “
+        </span>
+      </div>
+
+      <p className="mt-3 line-clamp-6 flex-1 leading-relaxed text-[#5C3D28]">{review.comment}</p>
+
+      <div className="mt-6 flex items-center gap-3 border-t border-amber-900/10 pt-5">
+        <span
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FBF7EF] text-sm font-bold text-[#C87D28] ring-1 ring-amber-900/10"
+          aria-hidden="true"
+        >
+          {getInitials(review.customerName)}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate font-semibold text-[#4A2C18]">{review.customerName}</p>
+          {date && <p className="text-xs capitalize text-[#7C5A3C]">{date}</p>}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function ReviewCardSkeleton() {
+  return (
+    <li className="animate-pulse rounded-3xl border border-amber-900/10 bg-white p-6 sm:p-7" aria-hidden="true">
+      <div className="h-5 w-28 rounded bg-[#EFE4D2]" />
+      <div className="mt-5 space-y-2.5">
+        <div className="h-4 w-full rounded bg-[#EFE4D2]" />
+        <div className="h-4 w-11/12 rounded bg-[#EFE4D2]" />
+        <div className="h-4 w-10/12 rounded bg-[#EFE4D2]" />
+        <div className="h-4 w-8/12 rounded bg-[#EFE4D2]" />
+      </div>
+      <div className="mt-8 flex items-center gap-3">
+        <div className="h-11 w-11 rounded-full bg-[#EFE4D2]" />
+        <div className="h-4 w-32 rounded bg-[#EFE4D2]" />
+      </div>
+    </li>
+  );
+}
+
+/**
+ * Home page section: the latest approved reviews, a link to all of them,
+ * and a button that opens the "Laisser un avis" dialog.
+ */
 export default function ReviewsSection() {
-  const [reviews, setReviews] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  const [customerName, setCustomerName] = useState('');
-  const [email, setEmail] = useState('');
-  const [rating, setRating] = useState(5);
-  const [comment, setComment] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState('');
-  const [formError, setFormError] = useState('');
+  const [state, setState] = useState({ status: 'loading', reviews: [] });
+  const [dialogOpen, setDialogOpen] = useState(false);
 
   useEffect(() => {
-    async function loadApprovedReviews() {
+    let cancelled = false;
+
+    async function load() {
       try {
-        const data = await apiRequest('/reviews');
-        setReviews(Array.isArray(data) ? data : []);
+        const data = await apiRequest(`/reviews?limit=${HOW_MANY}`, 'GET');
+        if (!cancelled) setState({ status: 'ready', reviews: Array.isArray(data) ? data.slice(0, HOW_MANY) : [] });
       } catch {
-        setReviews([]);
-      } finally {
-        setLoading(false);
+        if (!cancelled) setState({ status: 'error', reviews: [] });
       }
     }
 
-    loadApprovedReviews();
+    load();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setSubmitting(true);
-    setFeedback('');
-    setFormError('');
-
-    try {
-      await apiRequest('/reviews', 'POST', {
-        customerName,
-        email,
-        rating: Number(rating),
-        comment,
-      });
-      setFeedback('Merci ! Votre avis a bien été envoyé et sera publié après validation.');
-      setCustomerName('');
-      setEmail('');
-      setRating(5);
-      setComment('');
-    } catch (err) {
-      setFormError(err.message);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const previewReviews = reviews.slice(0, 3);
+  const { status, reviews } = state;
 
   return (
-    <section id="avis" className="py-20 bg-[#FBF7EF] text-[#3B2313] border-t border-amber-900/10">
-      <div className="max-w-6xl mx-auto px-6 grid lg:grid-cols-12 gap-12">
-        {/* Liste des avis approuvés */}
-        <div className="lg:col-span-7 space-y-6">
-          <div>
-            <span className="text-xs uppercase tracking-widest font-semibold text-[#C87D28]">
-              Témoignages
-            </span>
-            <h2 className="mt-2 text-3xl font-bold text-[#4A2C18]">
-              Ce que disent nos voyageurs
-            </h2>
+    <section id="avis" className="border-t border-amber-900/10 bg-[#FBF7EF] py-16 text-[#3B2313] sm:py-20">
+      <div className="mx-auto max-w-6xl px-6">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="max-w-2xl">
+            <span className="text-xs font-semibold uppercase tracking-widest text-[#C87D28]">Témoignages</span>
+            <h2 className="mt-2 text-3xl font-bold text-[#4A2C18] sm:text-4xl">Ce que disent nos voyageurs</h2>
           </div>
 
-          {loading && <p className="text-sm text-[#7C5A3C]">Chargement des avis...</p>}
+          <button
+            type="button"
+            onClick={() => setDialogOpen(true)}
+            className="inline-flex w-fit items-center gap-2 rounded-full bg-[#C87D28] px-6 py-3 text-sm font-semibold text-white shadow-md shadow-[#C87D28]/25 transition hover:bg-[#b06b1e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4A2C18] focus-visible:ring-offset-2"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="h-4 w-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
+            </svg>
+            Laisser un avis
+          </button>
+        </div>
 
-          {!loading && previewReviews.length === 0 && (
-            <p className="rounded-2xl bg-white p-6 border border-amber-900/15 text-sm text-[#5C3D28]">
-              Aucun avis publié pour l’instant. Soyez le premier à partager votre expérience avec Malaso Voyageur !
-            </p>
+        <div className="mt-10">
+          {status === 'loading' && (
+            <ul className="grid grid-cols-1 gap-6 md:grid-cols-3" aria-hidden="true">
+              {Array.from({ length: HOW_MANY }, (_, index) => (
+                <ReviewCardSkeleton key={index} />
+              ))}
+            </ul>
           )}
 
-          {!loading && previewReviews.length > 0 && (
-            <div className="space-y-4">
-              {previewReviews.map((rev) => (
-                <div
-                  key={rev._id}
-                  className="rounded-2xl bg-white p-6 border border-amber-900/15 shadow-sm"
-                >
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-bold text-[#4A2C18]">{rev.customerName}</h3>
-                    <span className="text-amber-500 text-sm">
-                      {'★'.repeat(rev.rating)}{'☆'.repeat(5 - rev.rating)}
-                    </span>
-                  </div>
-                  <p className="mt-3 text-sm leading-relaxed text-[#5C3D28]">
-                    {rev.comment}
-                  </p>
-                </div>
+          {status === 'ready' && reviews.length > 0 && (
+            <ul className="grid grid-cols-1 gap-6 md:grid-cols-3">
+              {reviews.map((review) => (
+                <ReviewCard key={review._id} review={review} />
               ))}
+            </ul>
+          )}
+
+          {status === 'ready' && reviews.length === 0 && (
+            <div className="rounded-3xl border border-amber-900/10 bg-white px-6 py-12 text-center">
+              <p className="font-semibold text-[#4A2C18]">Aucun avis publié pour l’instant.</p>
+              <p className="mt-1 text-sm text-[#7C5A3C]">
+                Soyez le premier à partager votre expérience avec Malaso Voyageur !
+              </p>
             </div>
           )}
 
-          <div className="pt-2">
+          {status === 'error' && (
+            <div className="rounded-3xl border border-amber-900/10 bg-white px-6 py-12 text-center">
+              <p className="font-semibold text-[#4A2C18]">Les avis ne peuvent pas être chargés pour le moment.</p>
+              <p className="mt-1 text-sm text-[#7C5A3C]">
+                Vous pouvez toutefois laisser le vôtre avec le bouton ci-dessus.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {status !== 'loading' && (
+          <div className="mt-10 text-center">
             <Link
               to="/avis"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[#4A2C18] text-[#4A2C18] text-sm font-semibold hover:bg-[#4A2C18] hover:text-[#FBF7EF] transition"
+              className="inline-flex items-center gap-2 rounded-full border-2 border-[#4A2C18] px-7 py-3 text-sm font-semibold text-[#4A2C18] transition hover:bg-[#4A2C18] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C87D28] focus-visible:ring-offset-2"
             >
-              Voir tous les avis →
+              Voir tous les avis
+              <svg
+                viewBox="0 0 24 24"
+                className="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
             </Link>
           </div>
-        </div>
-
-        {/* Formulaire visiteur pour laisser un avis */}
-        <div className="lg:col-span-5">
-          <form
-            onSubmit={handleSubmit}
-            className="bg-white rounded-3xl p-8 border border-amber-900/15 shadow-sm space-y-4"
-          >
-            <h3 className="text-xl font-bold text-[#4A2C18]">
-              Laisser un avis
-            </h3>
-            <p className="text-xs text-[#7C5A3C]">
-              Votre retour sera affiché après modération par notre équipe.
-            </p>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">Votre nom</label>
-              <input
-                type="text"
-                required
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                className="w-full rounded-xl border border-amber-900/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#C87D28]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">Votre email</label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-xl border border-amber-900/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#C87D28]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">Note</label>
-              <select
-                value={rating}
-                onChange={(e) => setRating(Number(e.target.value))}
-                className="w-full rounded-xl border border-amber-900/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#C87D28]"
-              >
-                <option value={5}>5 / 5 — Excellent</option>
-                <option value={4}>4 / 5 — Très bien</option>
-                <option value={3}>3 / 5 — Bien</option>
-                <option value={2}>2 / 5 — Moyen</option>
-                <option value={1}>1 / 5 — Décevant</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1">Votre message</label>
-              <textarea
-                rows={4}
-                required
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                className="w-full rounded-xl border border-amber-900/20 px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#C87D28]"
-              />
-            </div>
-
-            {formError && <p className="text-xs text-red-600">{formError}</p>}
-            {feedback && <p className="text-xs text-[#355E3B] font-medium">{feedback}</p>}
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full py-3 rounded-full bg-[#4A2C18] text-[#FBF7EF] text-sm font-semibold hover:bg-[#6B3F22] transition disabled:opacity-60"
-            >
-              {submitting ? 'Envoi en cours...' : 'Envoyer mon avis'}
-            </button>
-          </form>
-        </div>
+        )}
       </div>
+
+      {dialogOpen && <ReviewDialog onClose={() => setDialogOpen(false)} />}
     </section>
   );
 }

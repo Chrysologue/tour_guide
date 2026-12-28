@@ -1,202 +1,223 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { apiRequest } from '../api/client';
+import FeaturedCircuit from './FeaturedCircuit';
 
-const FEATURED_FALLBACK_CIRCUIT = {
-  _id: 'cote-est-pangalanes-sainte-marie',
-  slug: 'cote-est-pangalanes-sainte-marie',
-  location: 'Côte Est • Andasibe & Sainte-Marie',
-  duration: 'Circuit sur mesure',
-  isFeatured: true,
-  title: 'Entre forêt tropicale, canal des Pangalanes et plages de l’océan Indien',
-  description: [
-    'Partez à la découverte de la côte Est de Madagascar, une région où la forêt tropicale rencontre l’océan Indien.',
-    'De la capitale aux forêts luxuriantes d’Andasibe, en passant par les paysages paisibles du canal des Pangalanes, ce circuit vous plonge dans un Madagascar verdoyant, authentique et riche en biodiversité.',
-    'Le voyage se poursuit jusqu’à Sainte-Marie, une île tropicale réputée pour ses plages, ses villages de pêcheurs, ses eaux turquoise et son atmosphère paisible.',
-    'Entre randonnées en forêt, observation de la faune, navigation, découverte de la culture locale et détente balnéaire, ce circuit offre une belle combinaison de nature et d’évasion.',
-  ],
-  highlights: [
-    'Le parc national d’Andasibe-Analamazaotra et sa forêt tropicale',
-    'Observation des lémuriens, notamment de l’emblématique indri',
-    'Découverte de la flore exceptionnelle de l’Est',
-    'Le train de l’est entre Tamatave et Ankanin’ny nofy',
-    'Navigation sur le canal des Pangalanes',
-    'Rencontre avec les populations et découverte des villages de la côte Est',
-    'Paysages tropicaux et plantations',
-    'Observation des baleines à Sainte-Marie en saison',
-    'Les plages et lagons de l’île Sainte-Marie',
-    'Snorkeling, baignade et excursions en bateau',
-    'Couchers de soleil sur l’océan Indien',
-    'Histoire et patrimoine de Sainte-Marie',
-    'Un voyage mêlant nature, culture, aventure douce et détente',
-  ],
-};
+const HOW_MANY = 5; // featured circuits shown in the slideshow
+const SLIDE_DURATION_MS = 7000; // time before the next circuit appears
 
+// Grey placeholder with the same shape as the big circuit block, shown while loading
+function FeaturedSkeleton() {
+  return (
+    <div
+      className="animate-pulse overflow-hidden rounded-3xl border border-amber-900/10 bg-[#FBF7EF]"
+      aria-hidden="true"
+    >
+      <div className="h-72 bg-[#EFE4D2] sm:h-96" />
+      <div className="grid gap-8 p-6 sm:p-8 lg:grid-cols-12 lg:p-10">
+        <div className="space-y-3 lg:col-span-7">
+          <div className="h-5 w-3/4 rounded bg-[#EFE4D2]" />
+          <div className="h-4 w-full rounded bg-[#EFE4D2]" />
+          <div className="h-4 w-11/12 rounded bg-[#EFE4D2]" />
+          <div className="h-4 w-10/12 rounded bg-[#EFE4D2]" />
+        </div>
+        <div className="h-40 rounded-2xl bg-[#EFE4D2] lg:col-span-5" />
+      </div>
+    </div>
+  );
+}
+
+// True when the visitor asked their device to reduce motion: then nothing moves by itself
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
+/**
+ * Home page section: the circuits marked "À la une" in the dashboard, shown one at a time.
+ * Every few seconds the next circuit fades in. The slideshow stops while the mouse is over the
+ * circuit (or while a link inside it has the keyboard focus) and starts again when it leaves.
+ * If no circuit is featured, the latest published circuits are shown instead.
+ * The circuit with the lowest "Ordre d'affichage" comes first.
+ */
 export default function CircuitsSection() {
-  const [circuits, setCircuits] = useState([]);
-  const [circuitMediaMap, setCircuitMediaMap] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [showAllHighlights, setShowAllHighlights] = useState(false);
+  const [state, setState] = useState({ status: 'loading', circuits: [] });
+  const [attempt, setAttempt] = useState(0);
+  const [current, setCurrent] = useState(0);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
 
   useEffect(() => {
-    async function loadCircuitsAndMedia() {
+    let cancelled = false;
+
+    async function load() {
       try {
-        const [circuitsData, mediaData] = await Promise.all([
-          apiRequest('/circuits'),
-          apiRequest('/medias?category=circuit'),
-        ]);
+        let data = await apiRequest(`/circuits?featured=true&limit=${HOW_MANY}`, 'GET');
+        let circuits = data?.circuits ?? [];
 
-        const list = Array.isArray(circuitsData) ? circuitsData : [];
-        const featured = list.filter((item) => item.isFeatured);
-        setCircuits(featured.length > 0 ? featured : list);
-
-        // Associe la première image trouvée à chaque circuitId
-        if (Array.isArray(mediaData)) {
-          const map = {};
-          for (const item of mediaData) {
-            if (item.circuitId && item.type === 'image' && !map[item.circuitId]) {
-              map[item.circuitId] = item.url;
-            }
-          }
-          setCircuitMediaMap(map);
+        // Nothing featured yet: show the latest published circuits
+        if (circuits.length === 0) {
+          data = await apiRequest(`/circuits?limit=${HOW_MANY}`, 'GET');
+          circuits = data?.circuits ?? [];
         }
+
+        if (!cancelled) setState({ status: 'ready', circuits });
       } catch {
-        setCircuits([]);
-      } finally {
-        setLoading(false);
+        if (!cancelled) setState({ status: 'error', circuits: [] });
       }
     }
 
-    loadCircuitsAndMedia();
-  }, []);
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [attempt]);
 
-  const displayedCircuits =
-    circuits.length > 0 ? circuits : [FEATURED_FALLBACK_CIRCUIT];
+  const circuits = state.circuits;
+  const count = circuits.length;
+  const paused = hovered || focused;
+
+  // One timer per slide: it restarts after every change (automatic or by clicking a dot)
+  // and after the pause ends, so each circuit gets its full time on screen.
+  useEffect(() => {
+    if (count < 2 || paused || prefersReducedMotion()) return undefined;
+
+    const timer = window.setTimeout(() => {
+      setCurrent((value) => (value + 1) % count);
+    }, SLIDE_DURATION_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [current, count, paused]);
+
+  function retry() {
+    setState({ status: 'loading', circuits: [] });
+    setAttempt((value) => value + 1);
+  }
+
+  // Only a real mouse pauses the slideshow (a tap on a phone must not freeze it for good)
+  function handlePointerEnter(event) {
+    if (event.pointerType === 'mouse') setHovered(true);
+  }
+
+  function handleBlur(event) {
+    // Still inside the slideshow (for example from one link to another): keep the pause
+    if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+  }
 
   return (
-    <section
-      id="circuits"
-      className="py-20 bg-white text-[#3B2313] border-t border-amber-900/10"
-    >
-      <div className="max-w-6xl mx-auto px-6">
+    <section id="circuits" className="border-t border-amber-900/10 bg-white py-16 text-[#3B2313] sm:py-20">
+      <div className="mx-auto max-w-6xl px-6">
         <div className="max-w-2xl">
-          <span className="text-xs uppercase tracking-widest font-semibold text-[#C87D28]">
-            Circuit à la une
+          <span className="text-xs font-semibold uppercase tracking-widest text-[#C87D28]">
+            {count > 1 ? 'Circuits à la une' : 'Circuit à la une'}
           </span>
-          <h2 className="mt-2 text-3xl sm:text-4xl font-bold text-[#4A2C18]">
-            Nos circuits à Madagascar
-          </h2>
+          <h2 className="mt-2 text-3xl font-bold text-[#4A2C18] sm:text-4xl">Nos circuits à Madagascar</h2>
           <p className="mt-3 text-[#5C3D28]">
             Des itinéraires choisis avec soin, modulables selon vos envies et votre rythme.
           </p>
         </div>
 
-        {loading && (
-          <p className="mt-10 text-sm text-[#7C5A3C]">Chargement des circuits...</p>
-        )}
+        <div className="mt-10">
+          {state.status === 'loading' && <FeaturedSkeleton />}
 
-        {!loading && (
-          <div className="mt-10 space-y-12">
-            {displayedCircuits.map((circuit) => {
-              const imageUrl = circuit.imageUrl || circuitMediaMap[circuit._id];
+          {state.status === 'error' && (
+            <div className="rounded-3xl border border-amber-900/10 bg-[#FBF7EF] px-6 py-12 text-center">
+              <p className="font-semibold text-[#4A2C18]">Les circuits ne peuvent pas être chargés pour le moment.</p>
+              <p className="mt-1 text-sm text-[#7C5A3C]">Vérifiez votre connexion puis réessayez.</p>
+              <button
+                type="button"
+                onClick={retry}
+                className="mt-5 rounded-full bg-[#4A2C18] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#3B2313] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C87D28] focus-visible:ring-offset-2"
+              >
+                Réessayer
+              </button>
+            </div>
+          )}
 
-              const paragraphs = Array.isArray(circuit.description)
-                ? circuit.description
-                : String(circuit.description || '')
-                    .split('\n')
-                    .filter(Boolean);
+          {state.status === 'ready' && count === 0 && (
+            <div className="rounded-3xl border border-amber-900/10 bg-[#FBF7EF] px-6 py-12 text-center">
+              <p className="font-semibold text-[#4A2C18]">Nos circuits arrivent bientôt.</p>
+              <p className="mt-1 text-sm text-[#7C5A3C]">
+                Contactez-nous pour construire ensemble un voyage sur mesure.
+              </p>
+            </div>
+          )}
 
-              const highlights = Array.isArray(circuit.highlights)
-                ? circuit.highlights
-                : [];
+          {state.status === 'ready' && count > 0 && (
+            <div
+              onPointerEnter={handlePointerEnter}
+              onPointerLeave={() => setHovered(false)}
+              onFocus={() => setFocused(true)}
+              onBlur={handleBlur}
+              aria-roledescription="carrousel"
+              aria-label="Circuits à la une"
+            >
+              {/* All circuits sit in the same grid cell, so the block keeps one height
+                  while the visible circuit changes with a soft fade */}
+              <div className="grid">
+                {circuits.map((circuit, index) => {
+                  const isActive = index === current;
+                  return (
+                    <div
+                      key={circuit.slug}
+                      data-active={isActive}
+                      aria-hidden={!isActive}
+                      className={`col-start-1 row-start-1 transition-[opacity,visibility] duration-700 ${
+                        isActive ? 'visible opacity-100' : 'invisible opacity-0'
+                      }`}
+                    >
+                      <FeaturedCircuit circuit={circuit} />
+                    </div>
+                  );
+                })}
+              </div>
 
-              const visibleHighlights = showAllHighlights
-                ? highlights
-                : highlights.slice(0, 6);
-
-              return (
-                <article
-                  key={circuit._id}
-                  id={`circuit-${circuit.slug}`}
-                  className="rounded-3xl bg-[#FBF7EF] border border-amber-900/15 overflow-hidden shadow-sm"
-                >
-                  {/* Emplacement photo du circuit (16:9) */}
-                  <div className="relative h-72 sm:h-96 w-full overflow-hidden bg-gradient-to-br from-[#4A2C18] via-[#6B3F22] to-[#355E3B]">
-                    {imageUrl ? (
-                      <img
-                        src={imageUrl}
-                        alt={circuit.title}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="h-full w-full flex flex-col items-center justify-center text-center px-6 text-[#FBF7EF]">
-                        <img
-                          src="/logo-malaso.jpg"
-                          alt="Malaso Voyageur"
-                          className="h-20 w-20 rounded-full object-cover border-2 border-amber-200/40 shadow"
+              {count > 1 && (
+                <div className="mt-4 flex items-center justify-center" role="group" aria-label="Choisir un circuit">
+                  {circuits.map((circuit, index) => {
+                    const isActive = index === current;
+                    return (
+                      <button
+                        key={circuit.slug}
+                        type="button"
+                        onClick={() => setCurrent(index)}
+                        aria-label={`Circuit ${index + 1} sur ${count} : ${circuit.title}`}
+                        aria-current={isActive}
+                        className="group p-2 focus:outline-none"
+                      >
+                        <span
+                          className={`block h-2.5 rounded-full transition-all duration-300 group-focus-visible:ring-2 group-focus-visible:ring-[#C87D28] group-focus-visible:ring-offset-2 ${
+                            isActive ? 'w-8 bg-[#C87D28]' : 'w-2.5 bg-[#4A2C18]/25 group-hover:bg-[#4A2C18]/50'
+                          }`}
                         />
-                        <span className="mt-3 text-xs uppercase tracking-widest text-amber-200/80">
-                          Visuel du circuit à venir
-                        </span>
-                      </div>
-                    )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
-
-                    <div className="absolute top-4 left-4 right-4 flex flex-wrap items-center justify-between gap-2">
-                      <span className="px-3.5 py-1 rounded-full bg-black/50 backdrop-blur text-amber-200 text-xs font-semibold">
-                        {circuit.location}
-                      </span>
-                      <span className="px-4 py-1 rounded-full bg-[#C87D28] text-white text-xs font-semibold">
-                        {circuit.duration || 'Sur mesure'}
-                      </span>
-                    </div>
-
-                    <div className="absolute bottom-5 left-6 right-6">
-                      <h3 className="text-2xl sm:text-3xl font-bold text-white leading-snug">
-                        {circuit.title}
-                      </h3>
-                    </div>
-                  </div>
-
-                  {/* Description & points forts */}
-                  <div className="p-6 sm:p-10 grid lg:grid-cols-12 gap-10">
-                    <div className="lg:col-span-7 space-y-4 text-[#5C3D28] leading-relaxed">
-                      {paragraphs.map((paragraph, idx) => (
-                        <p key={idx}>{paragraph}</p>
-                      ))}
-                    </div>
-
-                    {highlights.length > 0 && (
-                      <div className="lg:col-span-5 bg-white rounded-2xl p-6 border border-amber-900/15">
-                        <h4 className="text-lg font-bold text-[#4A2C18]">
-                          Les points forts du voyage
-                        </h4>
-                        <ul className="mt-4 space-y-2.5 text-sm text-[#5C3D28]">
-                          {visibleHighlights.map((point, idx) => (
-                            <li key={idx} className="flex items-start gap-2.5">
-                              <span className="mt-1.5 h-2 w-2 rounded-full bg-[#C87D28] shrink-0" />
-                              <span>{point}</span>
-                            </li>
-                          ))}
-                        </ul>
-
-                        {highlights.length > 6 && (
-                          <button
-                            type="button"
-                            onClick={() => setShowAllHighlights((prev) => !prev)}
-                            className="mt-4 text-xs font-semibold text-[#C87D28] hover:underline"
-                          >
-                            {showAllHighlights
-                              ? 'Voir moins'
-                              : `Voir les ${highlights.length} points forts →`}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
+        {state.status === 'ready' && count > 0 && (
+          <div className="mt-8 text-center">
+            <Link
+              to="/circuits"
+              className="inline-flex items-center gap-2 rounded-full border-2 border-[#4A2C18] px-7 py-3 text-sm font-semibold text-[#4A2C18] transition hover:bg-[#4A2C18] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C87D28] focus-visible:ring-offset-2"
+            >
+              Voir tous les circuits
+              <svg
+                viewBox="0 0 24 24"
+                className="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
+            </Link>
           </div>
         )}
       </div>

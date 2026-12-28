@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiRequest } from '../api/client';
 import Footer from '../components/Footer';
+import ReviewDialog from '../components/ReviewDialog';
 import useDocumentTitle from '../hooks/useDocumentTitle';
 
 export default function ReviewsPage() {
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [dialogOpen, setDialogOpen] = useState(false);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -41,12 +43,21 @@ export default function ReviewsPage() {
             </h1>
           </div>
 
-          <Link
-            to="/"
-            className="self-start sm:self-auto px-5 py-2.5 rounded-full bg-[#4A2C18] text-[#FBF7EF] text-sm font-medium hover:bg-[#6B3F22] transition"
-          >
-            ← Retour à l’accueil
-          </Link>
+          <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => setDialogOpen(true)}
+              className="px-5 py-2.5 rounded-full bg-[#C87D28] text-white text-sm font-semibold hover:bg-[#b06b1e] transition"
+            >
+              Laisser un avis
+            </button>
+            <Link
+              to="/"
+              className="px-5 py-2.5 rounded-full bg-[#4A2C18] text-[#FBF7EF] text-sm font-medium hover:bg-[#6B3F22] transition"
+            >
+              ← Retour à l’accueil
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -62,14 +73,15 @@ export default function ReviewsPage() {
               Aucun avis publié pour le moment
             </h2>
             <p className="mt-3 text-sm text-[#5C3D28] leading-relaxed">
-              Nos voyageurs n’ont pas encore laissé d’avis validé. Retournez sur la page d’accueil pour partager votre expérience avec Malaso Voyageur !
+              Nos voyageurs n’ont pas encore laissé d’avis validé. Soyez le premier à partager votre expérience avec Malaso Voyageur !
             </p>
-            <Link
-              to="/#avis"
+            <button
+              type="button"
+              onClick={() => setDialogOpen(true)}
               className="inline-block mt-6 px-6 py-2.5 rounded-full bg-[#4A2C18] text-[#FBF7EF] text-sm font-semibold hover:bg-[#6B3F22] transition"
             >
               Laisser un avis
-            </Link>
+            </button>
           </div>
         )}
 
@@ -108,6 +120,8 @@ export default function ReviewsPage() {
       </main>
 
       <Footer />
+
+      {dialogOpen && <ReviewDialog onClose={() => setDialogOpen(false)} />}
     </div>
   );
 }
