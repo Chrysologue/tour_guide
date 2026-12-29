@@ -11,6 +11,9 @@ const LIMITS = {
   commentMax: 1000,
   listMax: 100,
 };
+
+// How many reviews can be shown on the home page (chosen with "Mettre en avant" in the dashboard)
+const FEATURED_MAX = 3;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // What visitors may see of a review. The email is private: it is never sent to the public site.
@@ -65,7 +68,7 @@ function parseReviewInput(body: any): ReviewInput {
 // --- PUBLIC CONTROLLERS ---
 
 // Approved reviews, newest first (optionally only those of one circuit).
-// Query: ?limit=3&page=1  &circuitId=<id>
+// Query: ?limit=3&page=1  &circuitId=<id>  &featured=true (only the ones chosen for the home page)
 // The answer is a plain list. Without ?limit, up to 100 reviews are returned.
 // The reviewer's email is never included.
 export const getPublicReviews = async (req: Request, res: Response) => {
@@ -79,6 +82,8 @@ export const getPublicReviews = async (req: Request, res: Response) => {
       }
       filter.circuitId = circuitId;
     }
+
+    if (req.query.featured === 'true') filter.isFeatured = true;
 
     const page = readPositiveInt(req.query.page, 1, 1, 100000);
     const limit = readPositiveInt(req.query.limit, LIMITS.listMax, 1, LIMITS.listMax);
@@ -129,29 +134,63 @@ export const adminGetAllReviews = async (req: Request, res: Response) => {
   }
 };
 
-// Update review status (approve, reject)
+// Update a review from the dashboard. The request can contain:
+//   status:     'pending' | 'approved' | 'rejected'
+//   isFeatured: true | false  (show it on the home page; up to FEATURED_MAX reviews, approved ones only)
+// A review that is not approved can never stay featured.
 export const updateReviewStatus = async (req: Request, res: Response) => {
   try {
-    const { id } = req.params;
-    const { status } = req.body;
-
-    if (!['pending', 'approved', 'rejected'].includes(status)) {
-      return res.status(400).json({ error: 'Invalid status value' });
+    const id = String(req.params.id);
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ error: 'Identifiant invalide.' });
     }
 
-    const updatedReview = await Review.findByIdAndUpdate(
-      id,
-      { status },
-      { new: true, runValidators: true }
-    );
+    const { status, isFeatured } = req.body ?? {};
 
-    if (!updatedReview) {
-      return res.status(404).json({ error: 'Review not found' });
+    if (status === undefined && isFeatured === undefined) {
+      return res.status(400).json({ error: 'Aucune modification demandée.' });
+    }
+    if (status !== undefined && !['pending', 'approved', 'rejected'].includes(status)) {
+      return res.status(400).json({ error: 'Statut invalide.' });
+    }
+    if (isFeatured !== undefined && typeof isFeatured !== 'boolean') {
+      return res.status(400).json({ error: 'isFeatured doit être vrai ou faux.' });
     }
 
-    return res.status(200).json({ message: 'Review status updated', review: updatedReview });
+    const review = await Review.findById(id);
+    if (!review) {
+      return res.status(404).json({ error: 'Avis introuvable.' });
+    }
+
+    const nextStatus = status ?? review.status;
+    let nextFeatured = isFeatured ?? Boolean(review.isFeatured);
+
+    // Only an approved review can be on the home page
+    if (nextStatus !== 'approved') {
+      if (isFeatured === true) {
+        return res.status(400).json({ error: 'Seul un avis approuvé peut être mis en avant.' });
+      }
+      nextFeatured = false;
+    }
+
+    // Room left on the home page?
+    if (nextFeatured && !review.isFeatured) {
+      const alreadyFeatured = await Review.countDocuments({ status: 'approved', isFeatured: true, _id: { $ne: review._id } });
+      if (alreadyFeatured >= FEATURED_MAX) {
+        return res.status(409).json({
+          error: `Vous pouvez mettre en avant ${FEATURED_MAX} avis au maximum. Retirez-en un de l’accueil d’abord.`,
+        });
+      }
+    }
+
+    review.status = nextStatus;
+    review.isFeatured = nextFeatured;
+    await review.save();
+
+    return res.status(200).json({ message: 'Review updated', review });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    console.error('Review update error:', err);
+    return res.status(500).json({ error: 'Erreur serveur.' });
   }
 };
 

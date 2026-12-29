@@ -90,7 +90,7 @@ function ReviewCardSkeleton() {
 }
 
 /**
- * Home page section: the latest approved reviews, a link to all of them,
+ * Home page section: the reviews chosen in the dashboard (or the latest approved ones), a link to all of them,
  * and a button that opens the "Laisser un avis" dialog.
  */
 export default function ReviewsSection() {
@@ -102,8 +102,17 @@ export default function ReviewsSection() {
 
     async function load() {
       try {
-        const data = await apiRequest(`/reviews?limit=${HOW_MANY}`, 'GET');
-        if (!cancelled) setState({ status: 'ready', reviews: Array.isArray(data) ? data.slice(0, HOW_MANY) : [] });
+        // The reviews chosen in the dashboard ("Mettre en avant") come first
+        let data = await apiRequest(`/reviews?featured=true&limit=${HOW_MANY}`, 'GET');
+        let list = Array.isArray(data) ? data : [];
+
+        // None chosen yet: show the newest approved reviews instead
+        if (list.length === 0) {
+          data = await apiRequest(`/reviews?limit=${HOW_MANY}`, 'GET');
+          list = Array.isArray(data) ? data : [];
+        }
+
+        if (!cancelled) setState({ status: 'ready', reviews: list.slice(0, HOW_MANY) });
       } catch {
         if (!cancelled) setState({ status: 'error', reviews: [] });
       }
