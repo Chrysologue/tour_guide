@@ -283,6 +283,8 @@ export default function ReviewsSection({ search = '' }) {
         }),
       }));
       setNotice(successText);
+      // Lets the dashboard menu refresh its counters
+      window.dispatchEvent(new Event('focus'));
     } catch (err) {
       setActionError(err?.message || 'La modification a échoué. Veuillez réessayer.');
     } finally {
@@ -324,6 +326,7 @@ export default function ReviewsSection({ search = '' }) {
       const removed = toDelete;
       setState((current) => ({ ...current, reviews: current.reviews.filter((item) => item._id !== removed._id) }));
       setNotice(`L’avis de ${removed.customerName} est supprimé.`);
+      window.dispatchEvent(new Event('focus'));
       setActionError('');
       setToDelete(null);
     } catch (err) {
@@ -386,7 +389,7 @@ export default function ReviewsSection({ search = '' }) {
               À l’accueil : {featuredCount} / {FEATURED_MAX}
             </strong>{' '}
             {featuredCount === 0
-              ? '— aucun avis mis en avant : les 3 plus récents sont affichés. Utilisez « Mettre en avant » sur un avis approuvé pour choisir.'
+              ? '— aucun avis n’est affiché sur la page d’accueil. Utilisez « Mettre en avant » sur un avis approuvé pour le choisir.'
               : '— ces avis sont affichés sur la page d’accueil. Tous les avis approuvés restent sur la page « Avis ».'}
           </span>
         </p>

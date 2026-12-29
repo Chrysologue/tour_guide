@@ -134,6 +134,17 @@ export const adminGetAllReviews = async (req: Request, res: Response) => {
   }
 };
 
+// Number of reviews waiting for approval (the badge on the "Avis" menu item)
+export const adminGetPendingReviewCount = async (_req: Request, res: Response) => {
+  try {
+    const count = await Review.countDocuments({ status: 'pending' });
+    return res.status(200).json({ count });
+  } catch (err: any) {
+    console.error('Pending reviews count error:', err);
+    return res.status(500).json({ error: 'Erreur serveur.' });
+  }
+};
+
 // Update a review from the dashboard. The request can contain:
 //   status:     'pending' | 'approved' | 'rejected'
 //   isFeatured: true | false  (show it on the home page; up to FEATURED_MAX reviews, approved ones only)

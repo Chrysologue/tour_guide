@@ -4,6 +4,7 @@ import {
   getPublicReviews,
   createReview,
   adminGetAllReviews,
+  adminGetPendingReviewCount,
   updateReviewStatus,
   deleteReview
 } from '../controllers/reviewController.js';
@@ -27,6 +28,7 @@ router.post('/', createReviewLimiter, createReview);
 
 // Admin routes
 router.get('/admin/all', verifyAdmin, adminGetAllReviews);
+router.get('/admin/pending-count', verifyAdmin, adminGetPendingReviewCount);
 router.put('/:id', verifyAdmin, updateReviewStatus);
 router.delete('/:id', verifyAdmin, deleteReview);
 

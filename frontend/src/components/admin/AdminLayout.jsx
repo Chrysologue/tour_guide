@@ -6,6 +6,8 @@ import logo from '../../assets/logo-malaso.jpeg';
 // Backend endpoint returning the number of new/unread inquiries.
 // Accepts a plain number or an object like { count }, { unread }, { total }.
 const INQUIRY_COUNT_ENDPOINT = '/inquiries/unread-count';
+// Backend endpoint returning the number of reviews waiting for approval ({ count })
+const REVIEW_COUNT_ENDPOINT = '/reviews/admin/pending-count';
 const POLL_INTERVAL_MS = 60_000;
 
 const SECTION_TITLES = {
@@ -81,6 +83,7 @@ export default function AdminLayout({ children, onSearch }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [inquiryCount, setInquiryCount] = useState(0);
+  const [pendingReviewCount, setPendingReviewCount] = useState(0);
   const searchInputRef = useRef(null);
   const onSearchRef = useRef(onSearch);
 
@@ -93,23 +96,30 @@ export default function AdminLayout({ children, onSearch }) {
   useEffect(() => {
     let cancelled = false;
 
-    async function loadInquiryCount() {
+    async function loadCounts() {
       try {
         const data = await apiRequest(INQUIRY_COUNT_ENDPOINT, 'GET');
         if (!cancelled) setInquiryCount(extractCount(data));
       } catch (error) {
         console.error('Failed to load inquiry count:', error);
       }
+
+      try {
+        const data = await apiRequest(REVIEW_COUNT_ENDPOINT, 'GET');
+        if (!cancelled) setPendingReviewCount(extractCount(data));
+      } catch (error) {
+        console.error('Failed to load pending review count:', error);
+      }
     }
 
-    loadInquiryCount();
-    const interval = setInterval(loadInquiryCount, POLL_INTERVAL_MS);
-    window.addEventListener('focus', loadInquiryCount);
+    loadCounts();
+    const interval = setInterval(loadCounts, POLL_INTERVAL_MS);
+    window.addEventListener('focus', loadCounts);
 
     return () => {
       cancelled = true;
       clearInterval(interval);
-      window.removeEventListener('focus', loadInquiryCount);
+      window.removeEventListener('focus', loadCounts);
     };
   }, [activeSection]);
 
@@ -147,7 +157,11 @@ export default function AdminLayout({ children, onSearch }) {
   // Switching section clears the search so a term doesn't carry over
   function selectSection(id) {
     setActiveSection(id);
-    if (searchOpen) closeSearch();
+    if (searchOpen) {
+      setSearchOpen(false);
+      setQuery('');
+      onSearch?.('');
+    }
   }
 
   const badgeLabel = inquiryCount > 99 ? '99+' : inquiryCount;
@@ -158,7 +172,7 @@ export default function AdminLayout({ children, onSearch }) {
       <AdminSidebar
         activeSection={activeSection}
         onSelectSection={selectSection}
-        badges={{ inquiries: inquiryCount }}
+        badges={{ inquiries: inquiryCount, reviews: pendingReviewCount }}
       />
 
       {/* Main Area */}
@@ -251,7 +265,7 @@ export default function AdminLayout({ children, onSearch }) {
         <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-10">
           <div className="mx-auto max-w-[1600px]">
             {typeof children === 'function'
-              ? children({ activeSection, search: query })
+              ? children({ activeSection, search: query, onNavigate: selectSection })
               : children}
           </div>
         </main>
