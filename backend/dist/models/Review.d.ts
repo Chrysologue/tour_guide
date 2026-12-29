@@ -6,6 +6,7 @@ export interface IReview extends Document {
     rating: number;
     comment: string;
     status: 'pending' | 'approved' | 'rejected';
+    isFeatured: boolean;
     createdAt: Date;
     updatedAt: Date;
 }

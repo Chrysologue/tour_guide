@@ -82,6 +82,17 @@ const ICONS = {
   ),
 };
 
+// "Rado Andria" -> "RA"
+function getInitials(name) {
+  const letters = String(name ?? '')
+    .trim()
+    .split(/[\s._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0]);
+  return letters.join('').toUpperCase() || 'A';
+}
+
 const MENU_ITEMS = [
   { id: 'overview', label: "Vue d'ensemble" },
   { id: 'inquiries', label: 'Demandes' },
@@ -107,6 +118,7 @@ export default function AdminSidebar({ activeSection, onSelectSection, badges = 
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [me, setMe] = useState(null); // { username, email } of the logged-in administrator
 
   // Close drawer on Escape + lock body scroll while open on small screens
   useEffect(() => {
@@ -122,6 +134,25 @@ export default function AdminSidebar({ activeSection, onSelectSection, badges = 
       document.body.style.overflow = previous;
     };
   }, [open]);
+
+  // Who is logged in (the card above "Déconnexion"). If it fails, the card keeps its generic text.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadMe() {
+      try {
+        const data = await apiRequest('/auth/me', 'GET');
+        if (!cancelled && data?.admin) setMe(data.admin);
+      } catch {
+        // not important: the generic text stays
+      }
+    }
+
+    loadMe();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Auto-close drawer if the viewport grows to desktop size
   useEffect(() => {
@@ -257,15 +288,20 @@ export default function AdminSidebar({ activeSection, onSelectSection, badges = 
 
         {/* Footer */}
         <div className="mt-8 space-y-3 border-t border-white/10 pt-4">
-          <div className="flex items-center gap-3 rounded-2xl bg-white/5 px-3 py-2.5 ring-1 ring-white/5">
+          <button
+            type="button"
+            onClick={() => handleSelect('admins')}
+            title="Mon compte"
+            className="flex w-full min-w-0 items-center gap-3 rounded-2xl bg-white/5 px-3 py-2.5 text-left ring-1 ring-white/5 transition hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+          >
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 to-orange-400 text-sm font-bold text-slate-950">
-              A
+              {me ? getInitials(me.username) : 'A'}
             </div>
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-white">Administrateur</p>
-              <p className="truncate text-xs text-slate-500">Espace de gestion</p>
+              <p className="truncate text-sm font-semibold text-white">{me?.username || 'Administrateur'}</p>
+              <p className="truncate text-xs text-slate-500">{me?.email || 'Espace de gestion'}</p>
             </div>
-          </div>
+          </button>
 
           <button
             type="button"

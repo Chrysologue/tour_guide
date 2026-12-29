@@ -3,6 +3,8 @@ export interface IAdmin extends Document {
     username: string;
     email: string;
     passwordHash: string;
+    lastLoginAt?: Date | null;
+    passwordChangedAt?: Date | null;
     createdAt: Date;
     updatedAt: Date;
 }
