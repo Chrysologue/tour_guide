@@ -18,7 +18,7 @@ app.use(cookieParser());
 app.use(
   cors({
     origin: [
-      "https://tour-guide-frontend-006q.onrender.com",
+      "https://tour-guide-frontend-3vz7.onrender.com",
       "http://localhost:5173",
     ],
     credentials: true,
